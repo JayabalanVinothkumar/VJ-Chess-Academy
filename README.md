@@ -22,6 +22,13 @@ npm test           # data legality, puzzle replay, Elo and SM-2 tests
 
 Node 18+ is required. `predev` and `prebuild` copy the Stockfish WASM engine from `node_modules/stockfish` into `public/engine/`. The `dist/` folder works on any static host, including GitHub Pages, because the Vite base is relative.
 
+## Install on your phone (home screen app)
+
+1. One-time step: in the GitHub repo, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**. Every push to `main` then builds and publishes the app to `https://jayabalanvinothkumar.github.io/vj-chess-academy/`.
+2. **iPhone:** open that URL in Safari, tap **Share → Add to Home Screen**. **Android:** Chrome menu → **Install app**.
+
+The app opens full-screen with its own icon and works offline after the first visit. Only fetching Chess.com games needs a connection.
+
 ## Where the data comes from
 
 - **Openings** (`src/data/openings*.ts`) are hand-written standard theory with comments, branches and traps. `npm test` replays every line, branch, trap and model game with chess.js. `scripts/build-data.py validate` also checks with Stockfish that each trap's first move is the engine's top choice.

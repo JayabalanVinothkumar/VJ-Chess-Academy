@@ -71,12 +71,12 @@ export default function App() {
             Settings
           </button>
         </nav>
-        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-4 sm:pt-6 pb-28 md:pb-10 max-w-[1400px] mx-auto w-full">
+        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 pb-28 md:pb-10 max-w-[1400px] mx-auto w-full">
           <Suspense fallback={<div className="glass p-8 text-center text-white/70">Loading…</div>}>{page}</Suspense>
         </main>
       </div>
       {/* Mobile bottom tab bar */}
-      <nav className="md:hidden fixed bottom-3 left-3 right-3 z-50 glass !rounded-[24px] flex justify-around py-1.5 pb-[max(.4rem,env(safe-area-inset-bottom))]" aria-label="Main">
+      <nav className="md:hidden fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-50 glass !rounded-[24px] flex justify-around py-1.5 " aria-label="Main">
         {NAV.map((n) => (
           <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${route.page === n.page ? 'text-white bg-white/15' : 'text-white/60'}`}>
             <Icon>{n.icon}</Icon>{n.label}
