@@ -1,0 +1,62 @@
+# Rook & Glass – Chess Academy
+
+A browser-only chess trainer (React + TypeScript + Tailwind, no backend) built to take a blitz player from **1050 to 1500**. Chess.com-style board with an iOS liquid-glass theme.
+
+| Module | What it does |
+|---|---|
+| **Home** | 1050 → 1500 progress ring (live Chess.com blitz rating), goal-date estimate, ~30 min daily plan, streak, weekly summary, achievements, endgame concept of the day |
+| **Learn** | Openings Academy: 32 openings / 45 variations with commented move trees, branches, traps as mini-puzzles, model games with "predict the next move", and Learn / Practice / Recall (SM-2) / Sparring / Test modes, mastery rings and a repertoire wizard |
+| **Puzzles** | Rated (Elo, starts at 1050), Themed, Opening puzzles, Puzzle Rush (3 min) and Review mistakes; 3-step hints, refutation arrows, confetti on 5-streaks, and a pool that never runs out |
+| **Review** | Enter a Chess.com username → games load automatically (newest first, newest open). Stockfish analysis with an eval bar and graph, move classifications, coach summary and "Practice my mistakes" |
+| **Stats** | Results by colour, time and opening; phase analysis; strategic and tactical tendencies; "Path to 1500" with three ranked weaknesses and a weekly plan |
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # type-check + production build in dist/
+npm run preview    # serve dist/
+npm test           # data legality, puzzle replay, Elo and SM-2 tests
+```
+
+Node 18+ is required. `predev` and `prebuild` copy the Stockfish WASM engine from `node_modules/stockfish` into `public/engine/`. The `dist/` folder works on any static host, including GitHub Pages, because the Vite base is relative.
+
+## Where the data comes from
+
+- **Openings** (`src/data/openings*.ts`) are hand-written standard theory with comments, branches and traps. `npm test` replays every line, branch, trap and model game with chess.js. `scripts/build-data.py validate` also checks with Stockfish that each trap's first move is the engine's top choice.
+- **Model games:** classic games (Anderssen's Evergreen and Immortal, Capablanca–Marshall 1918, Fischer–Spassky 1972 game 6, Réti–Tartakower, Kasparov–Topalov 1999, Byrne–Fischer 1956, Botvinnik–Capablanca 1938, Karpov–Korchnoi 1974, Morphy's Opera Game). Openings without a bundled classic game get engine-played **illustrative** games from their main line. These are labelled in the UI and are not historical.
+- **Puzzles** (`public/puzzles/`) are an engine-verified set generated from Stockfish self-play by `scripts/generate-puzzles.py`. They use the Lichess CSV row shape, with themes and opening tags. To use the real **Lichess puzzle database (CC0)**, download `lichess_db_puzzle.csv.zst` from database.lichess.org, decompress it with `zstd -d`, then run:
+  ```bash
+  npm run import:lichess -- lichess_db_puzzle.csv 50000
+  ```
+  This writes chunked JSON that is lazy-loaded about 250 puzzles at a time.
+- **Demo games** (`src/data/demo.json`) are 60 simulated blitz games for a fictional ~1050 player called "DemoPlayer", with pre-computed Stockfish analysis. Every screen has data before you connect, and the UI marks it as demo data. Rebuild them with `python3 scripts/build-data.py /tmp/openings.json demo` after running `npx vite-node scripts/dump-openings.ts /tmp/openings.json`.
+- **Your games** come from the public Chess.com API (no key): `/pub/player/{user}/games/archives`, the monthly archives (newest first, until 100 games or 3 months) and `/pub/player/{user}/stats`.
+
+## Sound
+
+`src/lib/sound.ts` synthesises every sound with the Web Audio API. There are no audio files. It covers move, capture, castle, check, game end and win, promotion, illegal and wrong moves, correct, streak and low-time sounds. Each play is randomised by ±4% pitch. There are three sound packs (Wood, Soft and Retro) and a volume slider, and on mobile you get haptics (10 ms for a move, 25 ms for a capture). Audio unlocks on the first click, and settings persist in localStorage.
+
+## Storage & offline
+
+Progress, puzzle rating, the SM-2 schedule, the repertoire, cached games and analyses all live in `localStorage` under the `rg:` prefix. A small service worker caches the app shell, engine and puzzle chunks, so after the first visit everything except fetching Chess.com games works offline.
+
+## Code map
+
+```
+src/components/  Board, Pieces (original SVG set), Analysis (EvalBar, MoveList, EvalGraph), Glass UI, Confetti
+src/pages/       Home, Learn (OpeningTree, modes, traps, model games), Puzzles (PuzzleView), Review (ReviewList), Stats (StatsCharts)
+src/lib/         engine (Stockfish worker), games (parse + classify + accuracy), chesscom, gameStore, stats,
+                 puzzles, rating (Elo + SM-2), mastery, sound, storage, settings
+src/data/        opening library, illustrative games, demo games
+scripts/         copy-engine, import-lichess, generate-puzzles.py, build-data.py, dump-openings.ts
+```
+
+## Extend it
+
+- Add openings: append to `openingsWhite.ts`, `openingsBlack.ts` or `openingsGambits.ts`, then run `npm test`.
+- Swap in the full Lichess puzzle set (see above).
+- Tune move-classification thresholds in `src/lib/games.ts` (`classify`).
+- Add weaknesses or plans in `src/lib/stats.ts` (`rankWeaknesses`).
+- Use the full-strength NNUE engine: copy the multi-part `stockfish-17.1-single` build in `scripts/copy-engine.mjs`.
