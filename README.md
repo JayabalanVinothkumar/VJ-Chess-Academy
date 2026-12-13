@@ -24,7 +24,7 @@ Node 18+ is required. `predev` and `prebuild` copy the Stockfish WASM engine fro
 
 ## Install on your phone (home screen app)
 
-1. One-time step: in the GitHub repo, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**. Every push to `main` then builds and publishes the app to `https://jayabalanvinothkumar.github.io/vj-chess-academy/`.
+1. One-time step: in the GitHub repo, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**. Every push to `main` then builds and publishes the app to `https://jayabalanvinothkumar.github.io/VJ-Chess-Academy/ (match the repo name's capitals)`.
 2. **iPhone:** open that URL in Safari, tap **Share → Add to Home Screen**. **Android:** Chrome menu → **Install app**.
 
 The app opens full-screen with its own icon and works offline after the first visit. Only fetching Chess.com games needs a connection.
