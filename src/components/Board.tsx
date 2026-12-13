@@ -184,7 +184,7 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
             : { transform: `translate(${x * 100}%, ${y * 100}%)`, transition: anim, zIndex: 10 };
           return (
             <div key={p.id} className="absolute left-0 top-0 pointer-events-none" style={{ width: '12.5%', height: '12.5%', ...style }}>
-              <Piece type={p.type} color={p.color} className="w-full h-full scale-[1.07] drop-shadow-[0_2px_1px_rgba(0,0,0,.3)]" />
+              <Piece type={p.type} color={p.color} className="w-full h-full drop-shadow-[0_2px_1px_rgba(0,0,0,.3)]" />
             </div>
           );
         })}

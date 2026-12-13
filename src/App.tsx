@@ -1,7 +1,7 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { ToastProvider, Sheet, Segmented, Button } from './components/Glass';
 import { SoundManager, type SoundPack } from './lib/sound';
-import { useSettings, BOARD_THEMES, type BoardTheme } from './lib/settings';
+import { useSettings, BOARD_THEMES, PIECE_SETS, type BoardTheme, type PieceSet } from './lib/settings';
 import { useGames, disconnect } from './lib/gameStore';
 import { getProgress, setProgress } from './lib/puzzles';
 import { Home } from './pages/Home';
@@ -127,6 +127,10 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
           <div className="flex items-center justify-between py-1.5">
             <span>Theme</span>
             <Segmented<BoardTheme> value={settings.boardTheme} onChange={(v) => setSettings({ ...settings, boardTheme: v })} options={(Object.keys(BOARD_THEMES) as BoardTheme[]).map((k) => ({ value: k, label: BOARD_THEMES[k].label }))} />
+          </div>
+          <div className="flex items-center justify-between py-1.5">
+            <span>Pieces</span>
+            <Segmented<PieceSet> value={settings.pieceSet} onChange={(v) => setSettings({ ...settings, pieceSet: v })} options={(Object.keys(PIECE_SETS) as PieceSet[]).map((k) => ({ value: k, label: PIECE_SETS[k] }))} />
           </div>
           <label className="flex items-center justify-between py-1.5">
             <span>Coordinates</span>

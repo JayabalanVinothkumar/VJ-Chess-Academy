@@ -1,6 +1,7 @@
 // Original Staunton-style SVG piece set ("carved" look: ivory and ebony with soft
 // shading). Drawn from scratch for this app – no third-party piece assets.
 import { memo } from 'react';
+import { useSettings } from '../lib/settings';
 
 type P = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 
@@ -71,6 +72,15 @@ const SHAPES: Record<P, { fill: string[]; detail?: string[]; dots?: [number, num
 };
 
 export const Piece = memo(function Piece({ type, color, className }: { type: P; color: 'w' | 'b'; className?: string }) {
+  const [settings] = useSettings();
+  if (settings.pieceSet === 'cburnett') {
+    // Classic set: "cburnett" by Colin M.L. Burnett, CC BY-SA 3.0 (public/pieces/cburnett/LICENSE.txt)
+    return <img src={`${import.meta.env.BASE_URL}pieces/cburnett/${color}${type.toUpperCase()}.svg`} alt="" draggable={false} className={className} />;
+  }
+  return <CarvedPiece type={type} color={color} className={className} />;
+});
+
+function CarvedPiece({ type, color, className }: { type: P; color: 'w' | 'b'; className?: string }) {
   const s = SHAPES[type];
   const fill = `url(#pc-${color})`;
   const stroke = color === 'w' ? '#2d241b' : '#0b0908';
@@ -105,6 +115,6 @@ export const Piece = memo(function Piece({ type, color, className }: { type: P; 
       </g>
     </svg>
   );
-});
+}
 
 export type { P as PieceType };

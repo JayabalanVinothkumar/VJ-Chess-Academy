@@ -41,6 +41,10 @@ The app opens full-screen with its own icon and works offline after the first vi
 - **Demo games** (`src/data/demo.json`) are 60 simulated blitz games for a fictional ~1050 player called "DemoPlayer", with pre-computed Stockfish analysis. Every screen has data before you connect, and the UI marks it as demo data. Rebuild them with `python3 scripts/build-data.py /tmp/openings.json demo` after running `npx vite-node scripts/dump-openings.ts /tmp/openings.json`.
 - **Your games** come from the public Chess.com API (no key): `/pub/player/{user}/games/archives`, the monthly archives (newest first, until 100 games or 3 months) and `/pub/player/{user}/stats`.
 
+## Pieces
+
+The default piece set is **"cburnett"** by Colin M.L. Burnett, as used on Lichess. It is licensed **CC BY-SA 3.0**, and the files are unmodified in `public/pieces/cburnett/` with a licence note. An original "Carved" set drawn for this app (`src/components/Pieces.tsx`) can be chosen in Settings.
+
 ## Sound
 
 `src/lib/sound.ts` synthesises every sound with the Web Audio API. There are no audio files. It covers move, capture, castle, check, game end and win, promotion, illegal and wrong moves, correct, streak and low-time sounds. Each play is randomised by ±4% pitch. There are three sound packs (Wood, Soft and Retro) and a volume slider, and on mobile you get haptics (10 ms for a move, 25 ms for a capture). Audio unlocks on the first click, and settings persist in localStorage.
