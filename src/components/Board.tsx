@@ -128,15 +128,22 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
     return null;
   }, [chess]);
 
+  // Wood squares sample the grain texture at a different offset each, so no two look alike.
+  const base = import.meta.env.BASE_URL;
+  const squareBg = (light: boolean, i: number) =>
+    theme.texture
+      ? `${light ? theme.light : theme.dark} url(${base}${light ? 'wood-light' : 'wood-dark'}.jpg) ${(i * 53) % 400}px ${(i * 97) % 400}px / 420px 420px`
+      : light ? theme.light : theme.dark;
+  const coordColor = (light: boolean) => (light ? theme.coordLight ?? theme.dark : theme.coordDark ?? theme.light);
   const rect = ref.current?.getBoundingClientRect();
   const allArrows = [...arrows, ...userArrows];
   const anim = prefersReducedMotion() ? 'none' : 'transform 200ms cubic-bezier(.2,.8,.2,1)';
 
   return (
-    <div className={`relative select-none touch-none ${shaking ? 'animate-shake' : ''} ${className}`} style={{ aspectRatio: '1', width: '100%' }}>
+    <div className={`relative select-none touch-none ${shaking ? 'animate-shake' : ''} ${className}`} style={{ aspectRatio: '1', width: '100%', ...(theme.texture ? { padding: '1.6%', borderRadius: 14, background: `#3a2a1e url(${import.meta.env.BASE_URL}wood-frame.jpg) center/600px`, boxShadow: '0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12)' } : {}) }}>
       <div
         ref={ref}
-        className="absolute inset-0 rounded-[10px] overflow-hidden shadow-[0_18px_50px_-12px_rgba(0,0,0,.6)]"
+        className={`absolute rounded-[6px] overflow-hidden ${theme.texture ? 'inset-[1.6%] shadow-[inset_0_0_0_1px_rgba(0,0,0,.35)]' : 'inset-0 rounded-[10px] shadow-[0_18px_50px_-12px_rgba(0,0,0,.6)]'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -152,14 +159,14 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
           const isLast = lastMove && (lastMove[0] === sq || lastMove[1] === sq);
           const hl = highlights[sq];
           return (
-            <div key={sq} className="absolute" style={{ left: `${x * 12.5}%`, top: `${y * 12.5}%`, width: '12.5%', height: '12.5%', background: light ? theme.light : theme.dark }}>
+            <div key={sq} className="absolute" style={{ left: `${x * 12.5}%`, top: `${y * 12.5}%`, width: '12.5%', height: '12.5%', background: squareBg(light, i) }}>
               {isLast && <div className="absolute inset-0" style={{ background: 'rgba(255,255,51,.45)' }} />}
               {selected === sq && <div className="absolute inset-0" style={{ background: 'rgba(255,255,51,.5)' }} />}
               {hl && <div className="absolute inset-0" style={{ background: hl }} />}
               {checkSq === sq && <div className="absolute inset-0" style={{ background: 'radial-gradient(circle, rgba(255,40,40,.95) 0%, rgba(255,40,40,.5) 45%, transparent 75%)' }} />}
               {circles.includes(sq) && <div className="absolute inset-[6%] rounded-full border-[3px]" style={{ borderColor: 'rgba(255,130,40,.9)' }} />}
-              {settings.showCoords && x === 0 && <span className="absolute left-[4%] top-[2%] text-[10px] sm:text-xs font-semibold" style={{ color: light ? theme.dark : theme.light }}>{sq[1]}</span>}
-              {settings.showCoords && y === 7 && <span className="absolute right-[5%] bottom-[1%] text-[10px] sm:text-xs font-semibold" style={{ color: light ? theme.dark : theme.light }}>{sq[0]}</span>}
+              {settings.showCoords && x === 0 && <span className="absolute left-[4%] top-[2%] text-[10px] sm:text-xs font-semibold" style={{ color: coordColor(light) }}>{sq[1]}</span>}
+              {settings.showCoords && y === 7 && <span className="absolute right-[5%] bottom-[1%] text-[10px] sm:text-xs font-semibold" style={{ color: coordColor(light) }}>{sq[0]}</span>}
               {selected && legalTo.has(sq as Square) && (chess.get(sq as Square) ? (
                 <div className="absolute inset-0 rounded-full" style={{ boxShadow: 'inset 0 0 0 5px rgba(0,0,0,.18)' }} />
               ) : (
@@ -177,7 +184,7 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
             : { transform: `translate(${x * 100}%, ${y * 100}%)`, transition: anim, zIndex: 10 };
           return (
             <div key={p.id} className="absolute left-0 top-0 pointer-events-none" style={{ width: '12.5%', height: '12.5%', ...style }}>
-              <Piece type={p.type} color={p.color} className="w-full h-full drop-shadow-[0_2px_1px_rgba(0,0,0,.25)]" />
+              <Piece type={p.type} color={p.color} className="w-full h-full scale-[1.07] drop-shadow-[0_2px_1px_rgba(0,0,0,.3)]" />
             </div>
           );
         })}
