@@ -1,5 +1,6 @@
 // Liquid-glass UI primitives: cards, buttons, segmented control, bottom sheet,
 // toasts, progress ring, count-up, scroll reveal and hover tilt.
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { prefersReducedMotion } from '../lib/settings';
 
@@ -63,10 +64,11 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Portal to <body> so sheets always sit above the tab bar and sidebar.
+  return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade" onClick={onClose} />
-      <div className="glass relative w-full sm:max-w-lg max-h-[88vh] overflow-auto rounded-b-none sm:rounded-[28px] p-5 sm:p-6 animate-sheet">
+      <div className="glass glass-strong relative w-full sm:max-w-lg max-h-[88dvh] overflow-auto rounded-b-none sm:rounded-[28px] p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-sheet">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-white/30 sm:hidden" />
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{title}</h2>
@@ -74,7 +76,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

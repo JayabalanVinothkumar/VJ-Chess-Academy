@@ -159,6 +159,9 @@ export function classify(g: ParsedGame, a: GameAnalysis): MoveReview[] {
   return out;
 }
 
+/** Per-move accuracy (0–100) from the win-percentage drop. */
+export const moveAccuracy = (m: MoveReview) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * m.wpLoss) - 3.1669 + 1));
+
 export function accuracy(moves: MoveReview[], color: 'w' | 'b') {
   const accs = moves.filter((m) => m.color === color).map((m) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * m.wpLoss) - 3.1669 + 1)));
   if (!accs.length) return 0;
@@ -183,14 +186,14 @@ export function explainMove(g: ParsedGame, a: GameAnalysis, m: MoveReview): stri
     return `On move ${moveNo}, ${m.san} allowed a forced mate in ${n}. ${m.bestSan ? `${m.bestSan} was needed.` : ''}`;
   }
   if (isMate(m.before) && m.before > 0 && !(isMate(m.after) && m.after > 0)) {
-    return `On move ${moveNo} you had a forced mate starting with ${m.bestSan}, but played ${m.san}.`;
+    return `On move ${moveNo} there was a forced mate starting with ${m.bestSan}, but ${m.san} was played.`;
   }
   if (replyUci && afterFen) {
     try {
       const c = new Chess(afterFen);
       const r = c.move({ from: replyUci.slice(0, 2) as Square, to: replyUci.slice(2, 4) as Square, promotion: (replyUci[4] as any) || undefined });
       if (r.captured && VAL[r.captured] >= 3) {
-        return `You blundered a ${NAME[r.captured]} on move ${moveNo}: after ${m.san}, ${r.san} wins the ${NAME[r.captured]} on ${r.to}. ${m.bestSan ? `${m.bestSan} kept everything protected.` : ''}`;
+        return `This drops a ${NAME[r.captured]} on move ${moveNo}: after ${m.san}, ${r.san} wins the ${NAME[r.captured]} on ${r.to}. ${m.bestSan ? `${m.bestSan} kept everything protected.` : ''}`;
       }
       if (r.san.includes('+') && m.cpLoss > 250) return `On move ${moveNo}, ${m.san} let your opponent start an attack with ${r.san}. Check every forcing reply before you move.`;
     } catch { /* ignore */ }
@@ -199,10 +202,10 @@ export function explainMove(g: ParsedGame, a: GameAnalysis, m: MoveReview): stri
     try {
       const c = new Chess(g.fens[m.ply]);
       const b = c.move(m.bestSan);
-      if (b.captured && VAL[b.captured] >= 3) return `On move ${moveNo} you could have won a ${NAME[b.captured]} with ${b.san}; ${m.san} missed it.`;
+      if (b.captured && VAL[b.captured] >= 3) return `On move ${moveNo}, ${b.san} would have won a ${NAME[b.captured]}; ${m.san} missed it.`;
     } catch { /* ignore */ }
   }
-  return `On move ${moveNo}, ${m.san} dropped the evaluation from ${fmtEval(m.before)} to ${fmtEval(m.after)} (your view). ${m.bestSan} was stronger.`;
+  return `On move ${moveNo}, ${m.san} dropped the evaluation from ${fmtEval(m.before)} to ${fmtEval(m.after)} (from the mover's side). ${m.bestSan} was stronger.`;
 }
 
 /** Non-pawn material of both sides (Q9 R5 B3 N3). */

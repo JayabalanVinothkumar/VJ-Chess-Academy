@@ -17,6 +17,8 @@ export interface BoardProps {
   highlights?: Record<string, string>;
   shake?: number;
   className?: string;
+  /** Move-quality badge drawn on the corner of a square (Game Review). */
+  badge?: { square: string; color: string; icon: string; label: string } | null;
 }
 
 const FILES = 'abcdefgh';
@@ -48,7 +50,7 @@ function diffPieces(prev: PieceInst[], fen: string): PieceInst[] {
   return out;
 }
 
-export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMove, arrows = [], highlights = {}, shake = 0, className = '' }: BoardProps) {
+export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMove, arrows = [], highlights = {}, shake = 0, className = '', badge = null }: BoardProps) {
   const [settings] = useSettings();
   const theme = BOARD_THEMES[settings.boardTheme];
   const ref = useRef<HTMLDivElement>(null);
@@ -188,6 +190,14 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
             </div>
           );
         })}
+        {badge && (() => {
+          const { x, y } = sqToXY(badge.square);
+          return (
+            <div key={badge.square + badge.icon} className="absolute z-[25] pointer-events-none badge-pop" style={{ left: `calc(${(x + 1) * 12.5}% - 5.2%)`, top: `calc(${y * 12.5}% - 1.6%)`, width: '6.6%', height: '6.6%' }} role="img" aria-label={badge.label}>
+              <div className="w-full h-full rounded-full grid place-items-center font-black text-white shadow-[0_2px_6px_rgba(0,0,0,.45)] border-2 border-white/90" style={{ background: badge.color, fontSize: 'min(2.6vw, 14px)' }}>{badge.icon}</div>
+            </div>
+          );
+        })()}
         {/* arrows */}
         <svg className="absolute inset-0 pointer-events-none z-20" viewBox="0 0 8 8">
           <defs>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { GameReview } from '../components/ReviewView';
 import type { Route } from '../App';
 import { go } from '../App';
 import { Board, type Arrow } from '../components/Board';
@@ -38,13 +39,13 @@ export default function Review({ route }: { route: Route }) {
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <BlurWords text="Review My Games" className="text-3xl sm:text-4xl font-extrabold tracking-tight" />
-          <p className="text-white/70 text-sm">{games.demo ? <>Showing <b>demo games</b> for “{demoUsername}”. Connect your Chess.com account to review your own.</> : <>Chess.com · <b>{games.username}</b> · {games.parsed.length} games loaded</>}</p>
+          <BlurWords text="Review My Games" className="text-xl sm:text-4xl font-extrabold tracking-tight" />
+          <p className="text-white/70 text-xs sm:text-sm">{games.demo ? <>Showing <b>demo games</b> for “{demoUsername}”. Connect your Chess.com account to review your own.</> : <>Chess.com · <b>{games.username}</b> · {games.parsed.length} games loaded</>}</p>
         </div>
         {games.demo && <Pill color="#f2c14e">Demo data</Pill>}
       </header>
-      {games.demo && <ConnectCard />}
       {selected ? <GameReview key={selected.rec.id} game={selected} /> : games.loading ? <Card className="p-8 text-center">Loading games…</Card> : null}
+      {games.demo && <ConnectCard />}
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap gap-2 items-center mb-3">
           <h2 className="font-bold text-lg mr-auto">Games</h2>
@@ -128,181 +129,3 @@ function GameTable({ games, selectedId, analyses }: { games: ParsedGame[]; selec
 }
 const fmtTC = (tc: string) => { const [b, inc] = tc.split('+'); const m = +b / 60; return `${m >= 1 ? m : b + 's'}${inc ? '+' + inc : ''}`; };
 
-function GameReview({ game }: { game: ParsedGame }) {
-  const games = useGames();
-  const toast = useToast();
-  const analysis = games.analyses[game.rec.id];
-  const progress = games.progress[game.rec.id] ?? 0;
-  const [ply, setPly] = useState(game.sans.length);
-  const [showBest, setShowBest] = useState(false);
-  const [engineState, setEngineState] = useState<'idle' | 'running' | 'unavailable'>('idle');
-  const orientation = game.myColor;
-
-  useEffect(() => {
-    // Log one review per game per day for the daily plan.
-    const k = 'reviewed:' + todayKey();
-    const done = load<string[]>(k, []);
-    if (!done.includes(game.rec.id)) { save(k, [...done, game.rec.id]); logActivity('reviews'); }
-    if (!analysis) {
-      setEngineState('running');
-      engine.init().then((ok) => {
-        if (!ok) { setEngineState('unavailable'); return; }
-        analyse(game.rec.id).then(() => setEngineState('idle')).catch(() => setEngineState('unavailable'));
-      });
-    }
-  }, [game.rec.id]);
-
-  const reviews = useMemo(() => (analysis ? classify(game, analysis) : null), [analysis, game]);
-  const step = (d: number) => {
-    const j = Math.max(0, Math.min(game.sans.length, ply + d));
-    if (j === ply + 1) { const r = applyMove(game.fens[ply], game.ucis[ply]); r && playMoveSound(r.move); }
-    setPly(j);
-  };
-  useEffect(() => { const h = useKeyNav(() => step(-1), () => step(1), () => setPly(0), () => setPly(game.sans.length)); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); });
-
-  const cur = reviews?.[ply - 1];
-  const evalNow = analysis?.evals[ply] ?? 0;
-  const arrows: Arrow[] = [];
-  if (cur && cur.cls !== 'best' && cur.cls !== 'book' && cur.cls !== 'brilliant' && cur.cls !== 'great' && cur.best) arrows.push({ from: cur.best.slice(0, 2), to: cur.best.slice(2, 4), color: 'green' });
-  if (showBest && analysis?.best[ply]) arrows.push({ from: analysis.best[ply].slice(0, 2), to: analysis.best[ply].slice(2, 4), color: 'blue' });
-  const lastMove = ply ? [game.ucis[ply - 1].slice(0, 2), game.ucis[ply - 1].slice(2, 4)] as [string, string] : null;
-  const hl: Record<string, string> = cur ? { [cur.uci.slice(2, 4)]: CLS_META[cur.cls].color + '66' } : {};
-  const engineLine = analysis?.lines[ply] ? pvToSan(game.fens[ply], analysis.lines[ply]) : '';
-
-  const practice = () => {
-    if (!reviews || !analysis) return;
-    const mine = reviews.filter((m) => m.color === game.myColor && (m.cls === 'blunder' || m.cls === 'mistake' || m.cls === 'miss') && m.ply > 0);
-    mine.forEach((m) => {
-      const pv = (analysis.lines[m.ply] || analysis.best[m.ply]).split(' ').filter(Boolean);
-      const solverMoves = pv.slice(0, pv.length >= 3 ? 3 : 1);
-      addCustomPuzzle({ id: `G-${game.rec.id}-${m.ply}`, fen: game.fens[m.ply - 1], moves: [game.ucis[m.ply - 1], ...solverMoves], rating: Math.max(600, game.myRating), themes: ['fromYourGame'], opening: '', custom: true, note: `From your game vs ${game.opponent}, move ${Math.floor(m.ply / 2) + 1}.` });
-    });
-    toast({ kind: 'success', text: `${mine.length} position${mine.length === 1 ? '' : 's'} added to “Review mistakes”.`, action: { label: 'Open', run: () => go('puzzles?mode=review') } });
-  };
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,600px)_1fr] items-start">
-      <div className="lg:sticky lg:top-4">
-        <div className="flex items-center justify-between text-sm mb-2 px-1">
-          <span><b>{orientation === 'w' ? game.rec.black.username : game.rec.white.username}</b> ({orientation === 'w' ? game.rec.black.rating : game.rec.white.rating})</span>
-          <ClockAt game={game} ply={ply} color={orientation === 'w' ? 'b' : 'w'} />
-        </div>
-        <div className="flex gap-2">
-          <EvalBar cp={evalNow} orientation={orientation} />
-          <div className="flex-1"><Board fen={game.fens[ply]} orientation={orientation} movable="none" lastMove={lastMove} arrows={arrows} highlights={hl} /></div>
-        </div>
-        <div className="flex items-center justify-between text-sm mt-2 px-1">
-          <span><b>{orientation === 'w' ? game.rec.white.username : game.rec.black.username}</b> ({game.myRating})</span>
-          <ClockAt game={game} ply={ply} color={orientation} />
-        </div>
-        <div className="flex justify-center gap-2 mt-3">
-          <Button onClick={() => setPly(0)} aria-label="Start">⏮</Button><Button onClick={() => step(-1)} aria-label="Back">◀</Button><Button onClick={() => step(1)} aria-label="Forward">▶</Button><Button onClick={() => setPly(game.sans.length)} aria-label="End">⏭</Button>
-        </div>
-      </div>
-      <div className="space-y-4">
-        <Card className="p-4" reveal={false}>
-          <div className="flex items-center gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="font-bold truncate">{game.openingName}</div>
-              <div className="text-xs text-white/60">{game.date.toLocaleString()} · {fmtTC(game.rec.time_control)} · {game.result === 'W' ? 'Won' : game.result === 'L' ? 'Lost' : 'Draw'} ({game.howEnded})</div>
-            </div>
-            {game.rec.url && <a href={game.rec.url} target="_blank" rel="noreferrer" className="text-xs underline text-white/70">Chess.com ↗</a>}
-          </div>
-          {!analysis && (
-            <div className="flex items-center gap-3 mt-3">
-              <Ring value={progress} size={48} stroke={5} label="Analysis progress"><span className="text-[10px] font-bold">{Math.round(progress * 100)}%</span></Ring>
-              <span className="text-sm text-white/80">{engineState === 'unavailable' ? 'Engine unavailable in this browser – move classifications need Stockfish.' : 'Stockfish is analysing this game…'}</span>
-            </div>
-          )}
-          {cur && (
-            <div className="mt-3 p-3 rounded-2xl border" style={{ borderColor: CLS_META[cur.cls].color + '88', background: CLS_META[cur.cls].color + '1f' }} role="status">
-              <span className="font-bold" style={{ color: CLS_META[cur.cls].color }}>{CLS_META[cur.cls].icon} {cur.san} is {['a', 'e', 'i', 'o', 'u'].includes(CLS_META[cur.cls].label[0].toLowerCase()) ? 'an' : 'a'} {CLS_META[cur.cls].label.toLowerCase()} move</span>
-              <span className="text-white/70 text-sm"> · eval {fmtEval(analysis!.evals[ply])}</span>
-              {['mistake', 'blunder', 'miss', 'inaccuracy'].includes(cur.cls) && cur.bestSan && <div className="text-sm mt-1">Best was <b>{cur.bestSan}</b> (green arrow).</div>}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2 mt-3">
-            <Button onClick={() => setShowBest(!showBest)} disabled={!analysis}>{showBest ? 'Hide' : 'Show'} best move</Button>
-            <Button onClick={practice} disabled={!reviews}>Practice my mistakes</Button>
-          </div>
-          {showBest && engineLine && <div className="text-sm mt-2 text-white/80">Engine line: <span className="font-mono">{engineLine}</span></div>}
-          {analysis && <EvalGraph className="mt-3" evals={analysis.evals} current={ply} onSelect={setPly} marks={(reviews ?? []).filter((m) => m.cls === 'blunder' || m.cls === 'mistake' || m.cls === 'brilliant' || m.cls === 'miss').map((m) => ({ ply: m.ply + 1, color: CLS_META[m.cls].color }))} />}
-          <MoveList className="mt-3 max-h-64" moves={game.sans.map((san, i) => ({ san, cls: reviews?.[i]?.cls }))} current={ply} onSelect={setPly} />
-        </Card>
-        {reviews && analysis && <CoachSummary game={game} reviews={reviews} analysis={analysis} onJump={setPly} />}
-      </div>
-    </div>
-  );
-}
-
-function pvToSan(fen: string, pv: string) {
-  let f = fen;
-  const out: string[] = [];
-  for (const u of pv.split(' ')) { const r = applyMove(f, u); if (!r) break; out.push(r.move.san); f = r.fen; }
-  return out.join(' ');
-}
-
-function ClockAt({ game, ply, color }: { game: ParsedGame; ply: number; color: 'w' | 'b' }) {
-  // clocks[i] = time left after ply i for the side that moved
-  let t: number | null = null;
-  for (let i = ply - 1; i >= 0; i--) if ((i % 2 === 0) === (color === 'w') && game.clocks[i] != null) { t = game.clocks[i]; break; }
-  if (t == null) t = game.base;
-  const low = t < 10;
-  return <span className={`font-mono px-2 py-0.5 rounded-lg ${low ? 'bg-blunder/40' : 'bg-white/10'}`} aria-label="Clock">{Math.floor(t / 60)}:{String(Math.floor(t % 60)).padStart(2, '0')}</span>;
-}
-
-function CoachSummary({ game, reviews, analysis, onJump }: { game: ParsedGame; reviews: MoveReview[]; analysis: GameAnalysis; onJump: (p: number) => void }) {
-  const accW = accuracy(reviews, 'w'), accB = accuracy(reviews, 'b');
-  const cW = countCls(reviews, 'w'), cB = countCls(reviews, 'b');
-  const mine = reviews.filter((m) => m.color === game.myColor);
-  const critical = [...mine].sort((a, b) => b.wpLoss - a.wpLoss)[0];
-  const takeaways: string[] = [];
-  const myC = game.myColor === 'w' ? cW : cB;
-  const blunderPhase = mine.filter((m) => m.cls === 'blunder');
-  if (blunderPhase.length) takeaways.push(`You made ${blunderPhase.length} blunder${blunderPhase.length > 1 ? 's' : ''}. Before every move ask: what does my opponent's last move attack, and is everything of mine protected?`);
-  const misses = mine.filter((m) => m.cls === 'miss').length;
-  if (misses) takeaways.push(`You missed ${misses} chance${misses > 1 ? 's' : ''} to punish a mistake. When your opponent errs, look for checks, captures and threats first.`);
-  const early = mine.filter((m) => m.ply < 20 && m.cpLoss > 100).length;
-  if (early) takeaways.push(`${early} costly move${early > 1 ? 's' : ''} in the opening. Drill this line in the Academy${game.academy ? ` (${game.academy.name})` : ''}.`);
-  const myClocks = game.clocks.filter((_, i) => (i % 2 === 0) === (game.myColor === 'w')).filter((c): c is number => c != null);
-  if (myClocks.length && myClocks.at(-1)! < Math.max(10, game.base * 0.08)) takeaways.push('You ran low on time. Spend less in the opening by playing your prepared moves quickly.');
-  const castled = game.sans.some((s, i) => (i % 2 === 0) === (game.myColor === 'w') && s.startsWith('O-O'));
-  if (!castled && game.sans.length > 30) takeaways.push('You never castled. Get your king safe before starting operations.');
-  if (myC.best + myC.excellent + myC.great + myC.brilliant > mine.length * 0.5) takeaways.push('Over half of your moves were best or excellent – your calculation is improving.');
-  while (takeaways.length < 3) takeaways.push(['Review the eval graph: the steepest drop is where the game turned.', 'Try "Practice my mistakes" to turn this game into puzzles.', 'Play through the engine line on your critical moment to see the idea you missed.'][takeaways.length]);
-  const rows: Cls[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-  return (
-    <Card className="p-5">
-      <h2 className="font-bold text-lg mb-3">🧑‍🏫 Coach summary</h2>
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        {(['w', 'b'] as const).map((c) => (
-          <div key={c} className={`p-3 rounded-2xl text-center ${c === game.myColor ? 'bg-white/15 border border-white/30' : 'bg-white/5'}`}>
-            <div className="text-xs text-white/60">{c === 'w' ? game.rec.white.username : game.rec.black.username}{c === game.myColor ? ' (you)' : ''}</div>
-            <div className="text-3xl font-extrabold tabular-nums">{(c === 'w' ? accW : accB).toFixed(1)}</div>
-            <div className="text-xs text-white/60">accuracy</div>
-          </div>
-        ))}
-      </div>
-      <table className="w-full text-sm mb-4">
-        <tbody>
-          {rows.map((k) => (
-            <tr key={k} className="border-t border-white/5">
-              <td className="py-1 tabular-nums text-center w-10">{cW[k]}</td>
-              <td className="py-1"><span className="inline-flex items-center gap-2"><span className="inline-grid place-items-center w-5 h-5 rounded-full text-[10px] font-black" style={{ background: CLS_META[k].color }} aria-hidden>{CLS_META[k].icon.length <= 2 ? CLS_META[k].icon : ''}</span>{CLS_META[k].label}</span></td>
-              <td className="py-1 tabular-nums text-center w-10">{cB[k]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {critical && critical.wpLoss > 8 && (
-        <div className="p-3 rounded-2xl bg-blunder/15 border border-blunder/40 mb-3">
-          <div className="font-semibold">Critical moment</div>
-          <p className="text-sm mt-1">{explainMove(game, analysis, critical)}</p>
-          <Button className="mt-2 !py-1" onClick={() => onJump(critical.ply + 1)}>Jump to move {Math.floor(critical.ply / 2) + 1}</Button>
-        </div>
-      )}
-      <div className="font-semibold mb-1">3 takeaways</div>
-      <ol className="list-decimal pl-5 space-y-1 text-sm text-white/90">{takeaways.slice(0, 3).map((t, i) => <li key={i}>{t}</li>)}</ol>
-    </Card>
-  );
-}
