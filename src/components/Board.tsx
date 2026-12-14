@@ -140,7 +140,7 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
   const anim = prefersReducedMotion() ? 'none' : 'transform 200ms cubic-bezier(.2,.8,.2,1)';
 
   return (
-    <div className={`relative select-none touch-none ${shaking ? 'animate-shake' : ''} ${className}`} style={{ aspectRatio: '1', width: '100%', ...(theme.texture ? { padding: '1.6%', borderRadius: 14, background: `#3a2a1e url(${import.meta.env.BASE_URL}wood-frame.jpg) center/600px`, boxShadow: '0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12)' } : {}) }}>
+    <div className={`board-fit relative select-none touch-none ${shaking ? 'animate-shake' : ''} ${className}`} style={{ aspectRatio: '1', width: '100%', ...(theme.texture ? { padding: '1.6%', borderRadius: 14, background: `#3a2a1e url(${import.meta.env.BASE_URL}wood-frame.jpg) center/600px`, boxShadow: '0 18px 50px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12)' } : {}) }}>
       <div
         ref={ref}
         className={`absolute rounded-[6px] overflow-hidden ${theme.texture ? 'inset-[1.6%] shadow-[inset_0_0_0_1px_rgba(0,0,0,.35)]' : 'inset-0 rounded-[10px] shadow-[0_18px_50px_-12px_rgba(0,0,0,.6)]'}`}
@@ -159,7 +159,7 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
           const isLast = lastMove && (lastMove[0] === sq || lastMove[1] === sq);
           const hl = highlights[sq];
           return (
-            <div key={sq} className="absolute" style={{ left: `${x * 12.5}%`, top: `${y * 12.5}%`, width: '12.5%', height: '12.5%', background: squareBg(light, i) }}>
+            <div key={sq} className="absolute" style={{ left: `${x * 12.5}%`, top: `${y * 12.5}%`, width: 'calc(12.5% + 0.6px)', height: 'calc(12.5% + 0.6px)', background: squareBg(light, i) }}>
               {isLast && <div className="absolute inset-0" style={{ background: 'rgba(255,255,51,.45)' }} />}
               {selected === sq && <div className="absolute inset-0" style={{ background: 'rgba(255,255,51,.5)' }} />}
               {hl && <div className="absolute inset-0" style={{ background: hl }} />}

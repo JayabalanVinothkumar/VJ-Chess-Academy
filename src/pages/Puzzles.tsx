@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Route } from '../App';
 import { Board, type Arrow } from '../components/Board';
@@ -29,17 +29,24 @@ export default function Puzzles({ route }: { route: Route }) {
   const avgTime = pr.solved + pr.failed ? pr.totalTime / (pr.solved + pr.failed) : 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
+      {/* Phone: one compact line of stats so the board sits near the top of the screen */}
+      <div className="md:hidden flex items-center gap-2 text-sm">
+        <span className="font-bold text-base mr-auto">Puzzles</span>
+        <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15">⭐ <b><RollingNumber value={pr.rating} /></b></span>
+        <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15">🔥 <b>{pr.streak}</b></span>
+        <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15">🎯 <b>{Math.round(accuracy)}%</b></span>
+      </div>
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="hidden md:block">
           <BlurWords text="Puzzle Trainer" className="text-3xl sm:text-4xl font-extrabold tracking-tight" />
           <p className="text-white/70 text-sm">{poolInfo || 'Loading puzzles…'}</p>
         </div>
-        <div className="overflow-x-auto scroll-thin max-w-full">
+        <div className="overflow-x-auto scroll-thin max-w-full -mx-1 px-1">
           <Segmented<Mode> value={mode} onChange={setMode} options={[{ value: 'rated', label: 'Rated' }, { value: 'themed', label: 'Themed' }, { value: 'opening', label: 'Openings' }, { value: 'rush', label: 'Rush' }, { value: 'review', label: 'Mistakes' }]} />
         </div>
       </header>
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+      <div className="hidden md:grid gap-3 grid-cols-5">
         <Card className="p-4"><div className="text-xs text-white/60">Puzzle rating</div><div className="text-2xl font-extrabold"><RollingNumber value={pr.rating} /></div></Card>
         <Card className="p-4"><div className="text-xs text-white/60">Streak</div><div className="text-2xl font-extrabold"><CountUp value={pr.streak} /> <span className="text-sm text-white/60">best {pr.bestStreak}</span></div></Card>
         <Card className="p-4"><div className="text-xs text-white/60">Accuracy</div><div className="text-2xl font-extrabold"><CountUp value={accuracy} />%</div></Card>
@@ -47,12 +54,19 @@ export default function Puzzles({ route }: { route: Route }) {
         <Card className="p-4 col-span-2 md:col-span-1"><div className="text-xs text-white/60">Rating curve</div><RatingCurve history={pr.history} /></Card>
       </div>
       {mode === 'themed' && (
-        <div className="flex flex-wrap gap-2">
-          {THEMES.map((t) => <button key={t.id} onClick={() => setTheme(t.id)} className={`px-3 py-1.5 rounded-full text-sm font-semibold border ${theme === t.id ? 'bg-white/25 border-white/40' : 'bg-white/5 border-white/15 hover:bg-white/10'}`}>{t.label}</button>)}
+        <div className="flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto scroll-thin -mx-1 px-1 pb-1">
+          {THEMES.map((t) => <button key={t.id} onClick={() => setTheme(t.id)} className={`shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold border ${theme === t.id ? 'bg-white/25 border-white/40' : 'bg-white/5 border-white/15 hover:bg-white/10'}`}>{t.label}</button>)}
         </div>
       )}
       {mode === 'opening' && <p className="text-sm text-white/70">{openingFilter.length ? `Tactics from: ${openingFilter.map((t) => OPENINGS.find((o) => o.puzzleTag === t)?.name ?? t).join(', ')}` : 'Study an opening in the Academy to focus these puzzles; showing tactics from all openings.'}</p>}
       {mode === 'rush' ? <Rush /> : <Trainer key={mode + theme + openingFilter.join()} mode={mode} theme={theme} openings={openingFilter} />}
+      <Card className="md:hidden p-4">
+        <div className="flex justify-between text-sm"><span className="text-white/60">Best streak</span><b>{pr.bestStreak}</b></div>
+        <div className="flex justify-between text-sm mt-1"><span className="text-white/60">Average time</span><b>{Math.round(avgTime)}s</b></div>
+        <div className="text-xs text-white/60 mt-3">Rating curve</div>
+        <RatingCurve history={pr.history} />
+        <div className="text-xs text-white/50 mt-2">{poolInfo}</div>
+      </Card>
     </div>
   );
 }
@@ -71,11 +85,11 @@ function RatingCurve({ history }: { history: { t: number; r: number }[] }) {
   );
 }
 
-interface PuzzleViewProps { puzzle: Puzzle; onDone: (ok: boolean, seconds: number) => void; rated: boolean; compact?: boolean; autoNext?: boolean }
+interface PuzzleViewProps { puzzle: Puzzle; onDone: (ok: boolean, seconds: number) => void; rated: boolean; compact?: boolean; autoNext?: boolean; footer?: React.ReactNode }
 
 /** Plays one puzzle: animates the opponent's first move, checks the solver's moves,
  *  shakes and shows the refutation on a wrong move, offers 3-step hints. */
-export function PuzzleView({ puzzle, onDone, rated, compact }: PuzzleViewProps) {
+export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleViewProps) {
   const startFen = puzzle.fen;
   const [fen, setFen] = useState(startFen);
   const [idx, setIdx] = useState(0);
@@ -156,26 +170,27 @@ export function PuzzleView({ puzzle, onDone, rated, compact }: PuzzleViewProps) 
   const themeText = puzzle.themes.filter((t) => THEME_LABEL[t] || t === 'mate' || t === 'advantage').map((t) => THEME_LABEL[t] ?? (t === 'mate' ? 'Checkmate' : 'Win material')).join(', ') || 'Tactic';
 
   return (
-    <div className={`grid gap-4 ${compact ? '' : 'lg:grid-cols-[minmax(0,560px)_1fr]'} items-start`}>
-      <Board fen={fen} orientation={solver} movable={state === 'play' ? solver : 'none'} onMove={onMove} lastMove={last} arrows={arrows} highlights={highlights} shake={shake} />
-      <Card className="p-5" reveal={false}>
+    <div className={`grid gap-3 sm:gap-4 ${compact ? '' : 'lg:grid-cols-[minmax(0,560px)_1fr]'} items-start`}>
+      <Board className="board-fit" fen={fen} orientation={solver} movable={state === 'play' ? solver : 'none'} onMove={onMove} lastMove={last} arrows={arrows} highlights={highlights} shake={shake} />
+      <Card className="p-3.5 sm:p-5" reveal={false}>
         <div className="flex items-center justify-between">
-          <div className="font-bold text-lg">{solver === 'w' ? 'White' : 'Black'} to move</div>
+          <div className="font-bold text-base sm:text-lg">{solver === 'w' ? 'White' : 'Black'} to move</div>
           {rated ? <Pill>Rated · {puzzle.rating}</Pill> : <Pill>Unrated</Pill>}
         </div>
         {puzzle.note && <p className="text-sm text-white/70 mt-1">{puzzle.note}</p>}
-        <div className="mt-3 min-h-[3rem]" role="status">
+        <div className="mt-2 sm:mt-3 min-h-[2.5rem] text-sm sm:text-base" role="status">
           {state === 'intro' && <span className="text-white/70">Watch the opponent's move…</span>}
           {state === 'play' && <span>Find the best move.{hintLevel >= 1 && <span className="block text-sm text-[#8fc0ff] mt-1">Theme: {themeText}</span>}{hintLevel >= 2 && <span className="block text-sm text-[#8fc0ff]">Piece: the highlighted one.</span>}</span>}
           {state === 'wrong' && <span className="text-blunder font-semibold">✗ Not that. The red arrow shows the refutation.</span>}
           {state === 'solved' && <span className="text-best font-semibold">✓ Solved!{failed.current ? ' (with help – unrated result counts as a miss)' : ''}</span>}
           {state === 'shown' && <span className="text-white/80">Solution shown.</span>}
         </div>
-        <div className="flex flex-wrap gap-2 mt-3">
+        <div className="flex flex-wrap gap-2 mt-2 sm:mt-3 [&>button]:py-2.5 [&>button]:px-5">
           {state === 'play' && <Button onClick={hint} disabled={hintLevel >= 3}>💡 Hint {hintLevel ? `${hintLevel}/3` : ''}</Button>}
           {state === 'wrong' && <><Button variant="primary" onClick={retry}>Retry</Button><Button onClick={showSolution}>Show solution</Button></>}
         </div>
-        <div className="text-xs text-white/50 mt-4">Puzzle {puzzle.id} · themes: {puzzle.themes.join(', ') || '—'}{puzzle.opening ? ` · opening: ${puzzle.opening}` : ''}</div>
+        {footer}
+        <div className="text-[11px] sm:text-xs text-white/50 mt-3 sm:mt-4">Puzzle {puzzle.id} · themes: {puzzle.themes.join(', ') || '—'}{puzzle.opening ? ` · opening: ${puzzle.opening}` : ''}</div>
       </Card>
     </div>
   );
@@ -188,6 +203,7 @@ function Trainer({ mode, theme, openings }: { mode: Mode; theme: string; opening
   const seen = useRef(new Set<string>());
   const load = useCallback(async () => {
     setResult(null);
+    if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
     const p = await nextPuzzle({ mode, theme, openings, exclude: seen.current });
     if (p) seen.current.add(p.id);
     setPuzzle(p);
@@ -204,14 +220,13 @@ function Trainer({ mode, theme, openings }: { mode: Mode; theme: string; opening
   if (puzzle === null) return <Card className="p-8"><Empty>{mode === 'review' ? 'No mistakes to review yet – great job! Failed puzzles and "Practice this mistake" positions appear here.' : 'No puzzles match this filter.'}</Empty></Card>;
   return (
     <>
-      <PuzzleView key={puzzle.id} puzzle={puzzle} onDone={onDone} rated={rated} />
-      {result && (
-        <Card reveal={false} className="p-4 flex flex-wrap items-center gap-3 animate-sheet">
+      <PuzzleView key={puzzle.id} puzzle={puzzle} onDone={onDone} rated={rated} footer={result && (
+        <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 animate-sheet">
           <span className="text-2xl" aria-hidden>{result.ok ? '🎯' : '🧐'}</span>
-          <div className="flex-1">{result.ok ? 'Correct!' : 'Missed.'} {rated && <>Rating {result.before} → <b className={result.after >= result.before ? 'text-best' : 'text-blunder'}>{result.after}</b> ({result.after >= result.before ? '+' : ''}{result.after - result.before})</>}</div>
-          <Button variant="primary" onClick={load} autoFocus>Next puzzle →</Button>
-        </Card>
-      )}
+          <div className="flex-1 text-sm">{result.ok ? 'Correct!' : 'Missed.'} {rated && <>Rating {result.before} → <b className={result.after >= result.before ? 'text-best' : 'text-blunder'}>{result.after}</b> ({result.after >= result.before ? '+' : ''}{result.after - result.before})</>}</div>
+          <Button variant="primary" className="!py-2.5 !px-5" onClick={load} autoFocus>Next puzzle →</Button>
+        </div>
+      )} />
       <Confetti fire={confetti} />
     </>
   );
@@ -258,7 +273,7 @@ function Rush() {
   }
   return (
     <>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 sm:gap-4">
         <Pill className="!text-base !px-3 !py-1">⏱ {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}</Pill>
         <Pill className="!text-base !px-3 !py-1">Score {score}</Pill>
         <Pill className="!text-base !px-3 !py-1">{'✗'.repeat(strikes)}{'○'.repeat(3 - strikes)}</Pill>

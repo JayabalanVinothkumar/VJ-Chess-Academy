@@ -64,6 +64,12 @@ body {
 .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 6px; }
 
+.board-fit { width: 100%; }
+@media (max-width: 767px) {
+  /* never taller than the space between the top bar and the tab bar */
+  .board-fit { width: min(100%, calc(100dvh - 300px)) !important; margin-inline: auto; }
+}
+
 :focus-visible { outline: 2px solid rgba(160,200,255,.9); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {

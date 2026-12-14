@@ -209,24 +209,24 @@ function VariationPage({ opening, variation }: { opening: Opening; variation: Va
 
   return (
     <div className="space-y-4">
-      <a href="#/learn" className="text-sm text-white/70 hover:text-white">‹ Academy</a>
-      <Card className="p-5">
+      <a href="#/learn" className="inline-block text-sm text-white/70 hover:text-white py-1">‹ Academy</a>
+      <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex-1 min-w-[240px]">
             <div className="text-sm text-white/60">{opening.name}</div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">{variation.name}</h1>
+            <h1 className="text-xl sm:text-3xl font-extrabold leading-tight">{variation.name}</h1>
             <div className="flex flex-wrap gap-2 mt-2">
               <Pill>{variation.eco}</Pill>
               <Pill>{variation.side === 'w' ? '♔ White' : '♚ Black'}</Pill>
               <Pill color={DIFF_COLOR[variation.difficulty]}>{variation.difficulty}</Pill>
-              <Pill color="#6aa8ff">🎯 {variation.eloFit}</Pill>
+              <Pill color="#6aa8ff" className="hidden sm:inline-flex">🎯 {variation.eloFit}</Pill>
               {variation.gambit && <Pill color="#ff9440">Gambit</Pill>}
             </div>
-            <p className="mt-3 text-white/90"><b>Idea:</b> {variation.idea}</p>
+            <p className="hidden sm:block mt-3 text-white/90"><b>Idea:</b> {variation.idea}</p>
           </div>
-          <Ring value={pct / 100} size={92} stroke={9} label="Mastery"><div><div className="text-xl font-extrabold">{pct}%</div><div className="text-[10px] text-white/60">mastery</div></div></Ring>
+          <Ring value={pct / 100} size={60} stroke={7} label="Mastery"><div><div className="text-xl font-extrabold">{pct}%</div><div className="text-[10px] text-white/60">mastery</div></div></Ring>
         </div>
-        <ol className="flex flex-wrap gap-2 mt-4" aria-label="Unlock path">
+        <ol className="hidden sm:flex flex-wrap gap-2 mt-4" aria-label="Unlock path">
           {steps.map((s, i) => (
             <li key={i} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border ${s.done ? 'bg-best/25 border-best/50' : s.unlocked ? 'bg-white/10 border-white/20' : 'bg-white/5 border-white/10 text-white/40'}`}>
               <span aria-hidden>{s.done ? '✓' : s.unlocked ? '○' : '🔒'}</span>{s.label}{i === 2 && prog?.card.learned ? ' · Learned' : ''}
