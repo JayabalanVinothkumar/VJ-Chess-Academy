@@ -105,6 +105,31 @@ export async function loadOlder() {
   }
 }
 
+/** Fetch only the newest month(s) and merge in any games played since the last load.
+ *  Returns how many new games arrived. */
+export async function refreshLatest(): Promise<number> {
+  if (!state.username) return 0;
+  const u = state.username;
+  set({ loading: true, error: null });
+  try {
+    const archives = await getArchives(u);
+    const recent = archives.slice(-2); // current month + previous (covers month boundaries)
+    const fresh = (await Promise.all(recent.map((a) => getMonth(a)))).flat();
+    const stats = await getStats(u).catch(() => state.stats);
+    const seen = new Set(state.records.map((r) => r.id));
+    const added = fresh.filter((r) => !seen.has(r.id));
+    const records = [...added, ...state.records].sort((a, b) => b.end_time - a.end_time);
+    save(`games:${u.toLowerCase()}`, records);
+    if (stats) save('stats:' + u.toLowerCase(), stats);
+    set({ records, parsed: parseAll(records, u), archives, nextArchive: state.nextArchive < 0 ? archives.length - 4 : state.nextArchive, stats, loading: false });
+    return added.length;
+  } catch (e) {
+    const err = e instanceof ApiError ? e : new ApiError('other', String(e));
+    set({ loading: false, error: { kind: err.kind, message: err.message } });
+    return -1;
+  }
+}
+
 export function disconnect() {
   remove('username');
   state = init();

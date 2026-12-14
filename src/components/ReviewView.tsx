@@ -16,7 +16,7 @@ import { engine } from '../lib/engine';
 import { load, save, todayKey } from '../lib/storage';
 import { SoundManager } from '../lib/sound';
 
-const fmtTC = (tc: string) => { const [b, inc] = tc.split('+'); const m = +b / 60; return `${m >= 1 ? m : b + 's'}${inc ? '+' + inc : ''}`; };
+const fmtTC = (tc: string) => { const [b, inc] = tc.split('+'); const m = +b / 60; return `${m >= 1 ? m + (inc ? '' : ' min') : b + 's'}${inc ? '+' + inc : ''}`; };
 const KEY: Cls[] = ['brilliant', 'great', 'miss', 'mistake', 'blunder'];
 const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 

@@ -28,14 +28,25 @@ class SoundManagerImpl {
   private unlocked = false;
 
   /** Call once at startup: resumes audio on the first click/tap/key. */
+  /** Call once at startup. iOS only starts audio inside a tap/click, and suspends it again
+   *  when the app is backgrounded, so every gesture re-tries until the context is running. */
   installUnlock() {
     const unlock = () => {
       this.unlocked = true;
-      this.ensure();
-      this.ctx?.resume();
-      ['pointerdown', 'keydown', 'touchend'].forEach((e) => window.removeEventListener(e, unlock, { capture: true }));
+      const ctx = this.ensure();
+      if (!ctx) return;
+      if (ctx.state !== 'running') {
+        ctx.resume().catch(() => {});
+        // Playing a one-sample silent buffer inside the gesture is what wakes iOS audio.
+        try {
+          const src = ctx.createBufferSource();
+          src.buffer = ctx.createBuffer(1, 1, 22050);
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch { /* ignore */ }
+      }
     };
-    ['pointerdown', 'keydown', 'touchend'].forEach((e) => window.addEventListener(e, unlock, { passive: true, capture: true }));
+    ['touchend', 'click', 'pointerup', 'keydown'].forEach((e) => window.addEventListener(e, unlock, { passive: true, capture: true }));
   }
 
   private ensure() {
