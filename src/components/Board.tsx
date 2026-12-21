@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { Piece, type PieceType } from './Pieces';
+import { ClsIcon } from './ClsIcon';
+import type { Cls } from '../lib/games';
 import { BOARD_THEMES, useSettings, prefersReducedMotion } from '../lib/settings';
 
 export interface Arrow { from: string; to: string; color?: string }
@@ -18,7 +20,9 @@ export interface BoardProps {
   shake?: number;
   className?: string;
   /** Move-quality badge drawn on the corner of a square (Game Review). */
-  badge?: { square: string; color: string; icon: string; label: string } | null;
+  badge?: { square: string; cls: Cls } | null;
+  /** Extra badges, e.g. a ★ on the best move's target square. */
+  badges?: { square: string; cls: Cls }[];
 }
 
 const FILES = 'abcdefgh';
@@ -50,7 +54,7 @@ function diffPieces(prev: PieceInst[], fen: string): PieceInst[] {
   return out;
 }
 
-export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMove, arrows = [], highlights = {}, shake = 0, className = '', badge = null }: BoardProps) {
+export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMove, arrows = [], highlights = {}, shake = 0, className = '', badge = null, badges = [] }: BoardProps) {
   const [settings] = useSettings();
   const theme = BOARD_THEMES[settings.boardTheme];
   const ref = useRef<HTMLDivElement>(null);
@@ -190,14 +194,14 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
             </div>
           );
         })}
-        {badge && (() => {
-          const { x, y } = sqToXY(badge.square);
+        {[...(badge ? [badge] : []), ...badges].map((bd) => {
+          const { x, y } = sqToXY(bd.square);
           return (
-            <div key={badge.square + badge.icon} className="absolute z-[25] pointer-events-none badge-pop" style={{ left: `calc(${(x + 1) * 12.5}% - 5.2%)`, top: `calc(${y * 12.5}% - 1.6%)`, width: '6.6%', height: '6.6%' }} role="img" aria-label={badge.label}>
-              <div className="w-full h-full rounded-full grid place-items-center font-black text-white shadow-[0_2px_6px_rgba(0,0,0,.45)] border-2 border-white/90" style={{ background: badge.color, fontSize: 'min(2.6vw, 14px)' }}>{badge.icon}</div>
+            <div key={bd.square + bd.cls} className="absolute z-[25] pointer-events-none badge-pop" style={{ left: `calc(${(x + 1) * 12.5}% - 5.6%)`, top: `calc(${y * 12.5}% - 1.8%)`, width: '7.4%', height: '7.4%' }}>
+              <ClsIcon cls={bd.cls} size={64} className="w-full h-full drop-shadow-[0_2px_3px_rgba(0,0,0,.5)]" />
             </div>
           );
-        })()}
+        })}
         {/* arrows */}
         <svg className="absolute inset-0 pointer-events-none z-20" viewBox="0 0 8 8">
           <defs>

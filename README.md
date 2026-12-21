@@ -8,7 +8,7 @@ A browser-only chess trainer (React + TypeScript + Tailwind, no backend) built t
 | **Learn** | Openings Academy: 32 openings / 45 variations with commented move trees, branches, traps as mini-puzzles, model games with "predict the next move", and Learn / Practice / Recall (SM-2) / Sparring / Test modes, mastery rings and a repertoire wizard |
 | **Puzzles** | Rated (Elo, starts at 1050), Themed, Opening puzzles, Puzzle Rush (3 min) and Review mistakes; 3-step hints, refutation arrows, confetti on 5-streaks, and a pool that never runs out |
 | **Review** | Enter a Chess.com username → games load automatically (newest first, newest open). Stockfish analysis with an eval bar and graph, move classifications, coach summary and "Practice my mistakes" |
-| **Stats** | Results by colour, time and opening; phase analysis; strategic and tactical tendencies; "Path to 1500" with three ranked weaknesses and a weekly plan |
+| **Coach** | "Where you lose points" (by phase, piece and time trouble), your mistake patterns ranked by points lost, each with plain rules and a 10-puzzle drill that starts with positions from your own games; plus results, openings, tendencies and Path to 1500 |
 
 ## Run it
 

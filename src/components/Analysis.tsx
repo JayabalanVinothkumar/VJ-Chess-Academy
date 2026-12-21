@@ -1,3 +1,4 @@
+import { ClsIcon, annotation } from './ClsIcon';
 // EvalBar, MoveList and EvalGraph used by Review, Academy and Sparring.
 import { useEffect, useRef } from 'react';
 import { CLS_META, fmtEval, winPct, clampCp, type Cls } from '../lib/games';
@@ -33,8 +34,8 @@ export function MoveList({ moves, current, onSelect, className = '' }: { moves: 
     const cur = current === i + 1;
     return (
       <button data-cur={cur ? '1' : '0'} onClick={() => onSelect(i + 1)} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-left text-sm font-medium ${cur ? 'bg-white/25' : 'hover:bg-white/10'}`} aria-label={`${m.san}${meta ? ' – ' + meta.label : ''}`}>
-        {meta && <span className="inline-grid place-items-center w-4 h-4 rounded-full text-[9px] font-black text-white shrink-0" style={{ background: meta.color }} title={meta.label}>{meta.icon.length > 2 ? '' : meta.icon}</span>}
-        <span>{m.san}</span>
+        {m.cls && <ClsIcon cls={m.cls} size={17} />}
+        <span>{m.san}{annotation(m.cls) && <b style={{ color: meta!.color }}>{annotation(m.cls)}</b>}</span>
       </button>
     );
   };

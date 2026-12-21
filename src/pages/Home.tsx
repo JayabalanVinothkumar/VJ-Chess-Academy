@@ -8,6 +8,7 @@ import { useActivity, streakDays, lastNDays, logActivity } from '../lib/activity
 import { useSettings } from '../lib/settings';
 import { ENDGAME_CONCEPTS } from '../data/openings';
 import { useMastery } from '../lib/mastery';
+import { TopMistakeCard } from '../components/MistakeCoach';
 
 const START = 1050;
 
@@ -114,6 +115,8 @@ export function Home({ openSettings }: { openSettings: () => void }) {
           </ul>
         </Card>
       </div>
+
+      <TopMistakeCard />
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card tilt className="p-5 flex items-center gap-4">

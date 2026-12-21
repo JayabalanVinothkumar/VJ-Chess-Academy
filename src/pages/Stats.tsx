@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Card, Button, Pill, CountUp, BlurWords, Empty } from '../components/Glass';
 import { useGames, analyseAll, stopBatch } from '../lib/gameStore';
 import { computeStats, type WDL } from '../lib/stats';
+import { MistakeCoach } from '../components/MistakeCoach';
 
 const pct = (x: number) => (isNaN(x) ? '–' : `${Math.round(x * 100)}%`);
 const num = (x: number, d = 0) => (isNaN(x) ? '–' : x.toFixed(d));
@@ -46,7 +47,7 @@ export default function Stats() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <BlurWords text="Strategy Stats" className="text-3xl sm:text-4xl font-extrabold tracking-tight" />
+          <BlurWords text="Coach" className="text-2xl sm:text-4xl font-extrabold tracking-tight" />
           <p className="text-white/70 text-sm">{stats.total} games · engine stats from {stats.analysedCount} analysed game{stats.analysedCount === 1 ? '' : 's'}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -57,6 +58,8 @@ export default function Stats() {
         </div>
       </header>
 
+      <MistakeCoach />
+      <h2 className="font-bold text-lg px-1 pt-2">Your stats</h2>
       <Card className="p-5 sm:p-6">
         <h2 className="font-bold text-lg mb-1">🛣️ Path to 1500</h2>
         <p className="text-sm text-white/70 mb-4">Your three biggest leaks, ranked by how many points they cost.</p>

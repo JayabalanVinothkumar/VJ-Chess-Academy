@@ -52,7 +52,7 @@ export default function Review({ route }: { route: Route }) {
           <Button onClick={() => idx >= 0 && idx < games.parsed.length - 1 && go(`review/${encodeURIComponent(games.parsed[idx + 1].rec.id)}`)} disabled={idx < 0 || idx >= games.parsed.length - 1} className="!py-2 !px-3" aria-label="Older game">↓</Button>
           <Button onClick={() => go('review')} className="!py-2 !px-3" aria-label="Close review">✕</Button>
         </div>
-        {selected ? <GameReview key={selected.rec.id} game={selected} /> : <Card className="p-8 text-center text-white/70">{games.loading ? 'Loading game…' : 'This game is not loaded any more.'} <Button className="ml-2" onClick={() => go('review')}>Back to games</Button></Card>}
+        {selected ? <GameReview key={selected.rec.id + (route.query.get('ply') ?? '')} game={selected} initialPly={route.query.get('ply') ? Number(route.query.get('ply')) : undefined} /> : <Card className="p-8 text-center text-white/70">{games.loading ? 'Loading game…' : 'This game is not loaded any more.'} <Button className="ml-2" onClick={() => go('review')}>Back to games</Button></Card>}
       </div>
     );
   }

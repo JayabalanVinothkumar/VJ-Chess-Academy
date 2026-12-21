@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { go } from '../App';
 import { Board, type Arrow } from './Board';
+import { ClsIcon, annotation } from './ClsIcon';
 import { Card, Button, Ring, Sheet, Pill, useToast } from './Glass';
 import { EvalBar, EvalGraph, MoveList } from './Analysis';
 import { useGames, analyse } from '../lib/gameStore';
@@ -38,10 +39,7 @@ function Bubble({ children, tone }: { children: React.ReactNode; tone?: string }
   );
 }
 
-function Badge({ cls, size = 22 }: { cls: Cls; size?: number }) {
-  const m = CLS_META[cls];
-  return <span className="inline-grid place-items-center rounded-full font-black text-white shrink-0" style={{ width: size, height: size, background: m.color, fontSize: size * 0.48 }} title={m.label} aria-label={m.label}>{m.icon}</span>;
-}
+const Badge = ({ cls, size = 22 }: { cls: Cls; size?: number }) => <ClsIcon cls={cls} size={size} />;
 
 /** What the coach says about one move. */
 function coachLine(game: ParsedGame, a: GameAnalysis, m: MoveReview) {
@@ -63,20 +61,20 @@ function coachLine(game: ParsedGame, a: GameAnalysis, m: MoveReview) {
   }
 }
 
-export function GameReview({ game }: { game: ParsedGame }) {
+export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?: number }) {
   const games = useGames();
   const toast = useToast();
   const analysis = games.analyses[game.rec.id];
   const progress = games.progress[game.rec.id] ?? 0;
-  const [ply, setPly] = useState(0);
-  const [mode, setMode] = useState<'summary' | 'guided'>('summary');
+  const [ply, setPly] = useState(initialPly ?? 0);
+  const [mode, setMode] = useState<'summary' | 'guided'>(initialPly != null ? 'guided' : 'summary');
   const [sheet, setSheet] = useState(false);
   const [engineState, setEngineState] = useState<'idle' | 'running' | 'unavailable'>('idle');
   const [line, setLine] = useState<{ fens: string[]; sans: string[]; i: number } | null>(null);
   const [retry, setRetry] = useState<{ result?: 'ok' | 'bad'; san?: string } | null>(null);
   const [shake, setShake] = useState(0);
   const orientation = game.myColor;
-  const opened = useRef(false);
+  const opened = useRef(initialPly != null); // opened from the Coach: skip the summary pop-up
 
   useEffect(() => {
     const k = 'reviewed:' + todayKey();
@@ -186,20 +184,24 @@ export function GameReview({ game }: { game: ParsedGame }) {
   let fen = game.fens[ply];
   let lastMove: [string, string] | null = ply ? [game.ucis[ply - 1].slice(0, 2), game.ucis[ply - 1].slice(2, 4)] : null;
   const arrows: Arrow[] = [];
-  let badge: { square: string; color: string; icon: string; label: string } | null = cur ? { square: cur.uci.slice(2, 4), color: CLS_META[cur.cls].color, icon: CLS_META[cur.cls].icon, label: CLS_META[cur.cls].label } : null;
+  let badge: { square: string; cls: Cls } | null = cur ? { square: cur.uci.slice(2, 4), cls: cur.cls } : null;
+  const badges: { square: string; cls: Cls }[] = [];
   let movable: 'w' | 'b' | 'none' = 'none';
   if (line) {
     fen = line.fens[line.i];
     const c = new Chess(line.fens[Math.max(0, line.i - 1)]);
-    try { const m = c.move(line.sans[line.i - 1]); lastMove = [m.from, m.to]; badge = { square: m.to, color: CLS_META.best.color, icon: CLS_META.best.icon, label: 'Best' }; } catch { /* start of line */ }
+    try { const m = c.move(line.sans[line.i - 1]); lastMove = [m.from, m.to]; badge = { square: m.to, cls: 'best' }; } catch { /* start of line */ }
   } else if (retry && cur) {
     fen = game.fens[cur.ply];
     lastMove = cur.ply ? [game.ucis[cur.ply - 1].slice(0, 2), game.ucis[cur.ply - 1].slice(2, 4)] : null;
     badge = null;
     movable = retry.result ? 'none' : cur.color;
   } else if (cur && cur.best && !['best', 'book', 'brilliant', 'great'].includes(cur.cls) && mode === 'guided') {
+    // Best move: green arrow plus a ★ on its target square (skipped if it is the same square).
     arrows.push({ from: cur.best.slice(0, 2), to: cur.best.slice(2, 4), color: 'green' });
+    if (cur.best.slice(2, 4) !== cur.uci.slice(2, 4)) badges.push({ square: cur.best.slice(2, 4), cls: 'best' });
   }
+  const bestLine = (m: MoveReview) => (analysis?.lines[m.ply] ? pvSan(game.fens[m.ply], analysis.lines[m.ply], 4).slice(1).join(' ') : '');
   const evalNow = line ? (analysis?.evals[cur ? cur.ply : ply] ?? 0) : analysis?.evals[ply] ?? 0;
   const said = cur && analysis ? coachLine(game, analysis, cur) : null;
 
@@ -214,7 +216,7 @@ export function GameReview({ game }: { game: ParsedGame }) {
         </div>
         <div className="flex gap-1.5 sm:gap-2">
           <EvalBar cp={evalNow} orientation={orientation} />
-          <div className="flex-1 min-w-0"><Board fen={fen} orientation={orientation} movable={movable} onMove={(f, t, p) => { void onRetryMove(f, t, p); }} lastMove={lastMove} arrows={arrows} badge={badge} shake={shake} /></div>
+          <div className="flex-1 min-w-0"><Board fen={fen} orientation={orientation} movable={movable} onMove={(f, t, p) => { void onRetryMove(f, t, p); }} lastMove={lastMove} arrows={arrows} badge={badge} badges={badges} shake={shake} /></div>
         </div>
         <div className="flex items-center justify-between text-sm mt-1.5 px-1">
           <span className="truncate"><b>{orientation === 'w' ? game.rec.white.username : game.rec.black.username}</b> ({game.myRating})</span>
@@ -267,9 +269,15 @@ export function GameReview({ game }: { game: ParsedGame }) {
                   : <><div className="font-bold">Find a better move</div><div className="text-sm mt-1">You're back before {cur!.san}. Make your move on the board.</div></>
                 ) : cur && said ? (
                   <>
-                    <div className="font-bold flex items-center gap-2"><Badge cls={cur.cls} size={20} /> {said.head}</div>
+                    <div className="font-bold flex items-center gap-2"><Badge cls={cur.cls} size={22} /> <span>{Math.floor(cur.ply / 2) + 1}{cur.color === 'w' ? '.' : '...'} {cur.san}<span style={{ color: CLS_META[cur.cls].color }}>{annotation(cur.cls)}</span> <span className="font-semibold text-[#5b6070]">{CLS_META[cur.cls].label}</span></span></div>
                     <div className="text-sm mt-1 leading-snug">{said.body}</div>
-                    <div className="text-xs text-[#5b6070] mt-1">Eval {fmtEval(analysis.evals[ply])}{cur.bestSan && !['best', 'book', 'brilliant', 'great'].includes(cur.cls) ? ` · best was ${cur.bestSan}` : ''}</div>
+                    {cur.bestSan && !['best', 'book', 'brilliant', 'great'].includes(cur.cls) && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#3fbf5f]/15 border border-[#3fbf5f]/50 px-2.5 py-1.5">
+                        <Badge cls="best" size={20} />
+                        <span className="text-sm"><b>Best: {cur.bestSan}</b>{bestLine(cur) && <span className="text-[#4a5060]"> · {bestLine(cur)}</span>}</span>
+                      </div>
+                    )}
+                    <div className="text-xs text-[#5b6070] mt-1">Eval after the move: {fmtEval(analysis.evals[ply])}</div>
                   </>
                 ) : (
                   <><div className="font-bold">Let's go through it.</div><div className="text-sm mt-1">Tap Next to step through the game, or jump between key moments.</div></>
@@ -307,6 +315,13 @@ export function GameReview({ game }: { game: ParsedGame }) {
       )}
     </div>
   );
+}
+
+/** First n moves of a UCI line as SAN. */
+function pvSan(fen: string, pv: string, n: number) {
+  let f = fen; const out: string[] = [];
+  for (const u of pv.split(' ').filter(Boolean).slice(0, n)) { const r = applyMove(f, u); if (!r) break; out.push(r.move.san); f = r.fen; }
+  return out;
 }
 
 function summaryLine(game: ParsedGame, reviews: MoveReview[]) {

@@ -5,7 +5,9 @@ import { load, save, todayKey } from './storage';
 
 /** [id, fen, "uci uci ...", rating, "themes", openingTag] – moves[0] is the opponent's move. */
 export type PuzzleRow = [string, string, string, number, string, string];
-export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[]; opening: string; custom?: boolean; note?: string }
+export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[]; opening: string; custom?: boolean; note?: string;
+  /** Game puzzles: evaluation (solver's view, centipawns) of the best move; close alternatives also count. */
+  targetCp?: number; solverColor?: 'w' | 'b' }
 
 const toPuzzle = (r: PuzzleRow): Puzzle => ({ id: r[0], fen: r[1], moves: r[2].split(' '), rating: r[3], themes: r[4].split(' ').filter(Boolean), opening: r[5] });
 
@@ -143,4 +145,18 @@ export async function nextPuzzle(opts: { mode: Mode; theme?: string; openings?: 
   const failed = any.filter((p) => (pr.attempts[p.id]?.fail ?? 0) > 0);
   const list = (failed.length ? failed : any).sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target)).slice(0, 25);
   return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+}
+
+/** `n` unseen pool puzzles with any of `themes` (or an opening tag), nearest the user's rating first. */
+export async function themedSet(opts: { themes: string[]; openingOnly?: boolean; n: number; exclude?: Set<string> }): Promise<Puzzle[]> {
+  await pool.init();
+  const pr = getProgress();
+  const ex = opts.exclude ?? new Set<string>();
+  const match = (p: Puzzle) => !ex.has(p.id) && (opts.openingOnly ? !!p.opening : opts.themes.some((t) => p.themes.includes(t)));
+  for (let i = 0; i < 4 && pool.puzzles.filter(match).length < opts.n * 3 && !pool.exhaustedChunks; i++) await pool.loadMore(2);
+  const target = targetRating(pr.rating);
+  const all = pool.puzzles.filter(match);
+  const fresh = all.filter((p) => !pr.attempts[p.id]);
+  const list = (fresh.length >= opts.n ? fresh : all).sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target)).slice(0, opts.n * 4);
+  return list.sort(() => Math.random() - 0.5).slice(0, opts.n).sort((a, b) => a.rating - b.rating);
 }

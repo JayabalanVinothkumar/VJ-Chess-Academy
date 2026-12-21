@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Route } from '../App';
+import { go } from '../App';
+import { Drill } from '../components/MistakeCoach';
+import type { PatternId } from '../lib/mistakes';
 import { Board, type Arrow } from '../components/Board';
 import { Card, Button, Segmented, Pill, CountUp, RollingNumber, BlurWords, Empty } from '../components/Glass';
 import { Confetti } from '../components/Confetti';
@@ -16,6 +19,17 @@ const THEME_LABEL: Record<string, string> = Object.fromEntries(THEMES.map((t) =>
 
 export default function Puzzles({ route }: { route: Route }) {
   const q = route.query;
+  if (q.get('mode') === 'drill') {
+    return (
+      <div className="space-y-3 sm:space-y-4">
+        <div className="flex items-center gap-2">
+          <Button className="!py-2" onClick={() => go('coach')}>‹ Coach</Button>
+          <span className="font-bold">Mistake drill</span>
+        </div>
+        <Drill key={(q.get('pattern') ?? '') + (q.get('r') ?? '')} pattern={(q.get('pattern') ?? 'hanging') as PatternId} />
+      </div>
+    );
+  }
   const [mode, setMode] = useState<Mode>((q.get('mode') as Mode) || (q.get('theme') === 'rush' ? 'rush' : q.get('theme') ? 'themed' : 'rated'));
   const [theme, setTheme] = useState(q.get('theme') && q.get('theme') !== 'rush' && q.get('theme') !== 'rated' && q.get('theme') !== 'opening' ? q.get('theme')! : 'fork');
   const [pr] = useStored<PuzzleProgress>('puzzles', defaultProgress());
@@ -118,14 +132,28 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
     return () => clearTimeout(t);
   }, [puzzle.id]);
 
-  const onMove = (from: string, to: string, promotion?: string) => {
-    if (state !== 'play') return;
+  const [checking, setChecking] = useState(false);
+  const onMove = async (from: string, to: string, promotion?: string) => {
+    if (state !== 'play' || checking) return;
     const r = applyMove(fen, { from, to, promotion });
     if (!r) return;
     const expected = puzzle.moves[idx];
     const uci = r.move.from + r.move.to + (r.move.promotion ?? '');
     const mate = new Chess(r.fen).isCheckmate();
-    if (uci === expected || mate) {
+    let ok = uci === expected || mate;
+    // Puzzles from your games: a move nearly as good as the engine's also counts.
+    if (!ok && puzzle.targetCp != null && idx + 1 >= puzzle.moves.length) {
+      setChecking(true); setFen(r.fen); setLast([r.move.from, r.move.to]);
+      try {
+        const a = await engine.analyse(r.fen, { depth: 11 });
+        const l = a.lines[0] ?? {};
+        // score is from the opponent's view (side to move) – flip it
+        const mine = l.mate != null ? (l.mate > 0 ? -10000 : 10000) : -(l.cp ?? 0);
+        ok = Math.min(mine, 1000) >= Math.min(puzzle.targetCp, 1000) - 60;
+      } catch { ok = false; }
+      setChecking(false);
+    }
+    if (ok) {
       playMoveSound(r.move);
       setFen(r.fen); setLast([r.move.from, r.move.to]); setArrows([]); setHighlights({});
       if (idx + 1 >= puzzle.moves.length || mate) {
@@ -171,7 +199,7 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
 
   return (
     <div className={`grid gap-3 sm:gap-4 ${compact ? '' : 'lg:grid-cols-[minmax(0,560px)_1fr]'} items-start`}>
-      <Board className="board-fit" fen={fen} orientation={solver} movable={state === 'play' ? solver : 'none'} onMove={onMove} lastMove={last} arrows={arrows} highlights={highlights} shake={shake} />
+      <Board className="board-fit" fen={fen} orientation={solver} movable={state === 'play' ? solver : 'none'} onMove={(f, t, p) => { void onMove(f, t, p); }} lastMove={last} arrows={arrows} highlights={highlights} shake={shake} />
       <Card className="p-3.5 sm:p-5" reveal={false}>
         <div className="flex items-center justify-between">
           <div className="font-bold text-base sm:text-lg">{solver === 'w' ? 'White' : 'Black'} to move</div>
@@ -180,7 +208,8 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
         {puzzle.note && <p className="text-sm text-white/70 mt-1">{puzzle.note}</p>}
         <div className="mt-2 sm:mt-3 min-h-[2.5rem] text-sm sm:text-base" role="status">
           {state === 'intro' && <span className="text-white/70">Watch the opponent's move…</span>}
-          {state === 'play' && <span>Find the best move.{hintLevel >= 1 && <span className="block text-sm text-[#8fc0ff] mt-1">Theme: {themeText}</span>}{hintLevel >= 2 && <span className="block text-sm text-[#8fc0ff]">Piece: the highlighted one.</span>}</span>}
+          {state === 'play' && checking && <span className="text-white/70">Checking your move…</span>}
+          {state === 'play' && !checking && <span>Find the best move.{hintLevel >= 1 && <span className="block text-sm text-[#8fc0ff] mt-1">Theme: {themeText}</span>}{hintLevel >= 2 && <span className="block text-sm text-[#8fc0ff]">Piece: the highlighted one.</span>}</span>}
           {state === 'wrong' && <span className="text-blunder font-semibold">✗ Not that. The red arrow shows the refutation.</span>}
           {state === 'solved' && <span className="text-best font-semibold">✓ Solved!{failed.current ? ' (with help – unrated result counts as a miss)' : ''}</span>}
           {state === 'shown' && <span className="text-white/80">Solution shown.</span>}

@@ -11,11 +11,11 @@ const Puzzles = lazy(() => import('./pages/Puzzles'));
 const Review = lazy(() => import('./pages/Review'));
 const Stats = lazy(() => import('./pages/Stats'));
 
-export type Route = { page: 'home' | 'learn' | 'puzzles' | 'review' | 'stats'; parts: string[]; query: URLSearchParams };
+export type Route = { page: 'home' | 'learn' | 'puzzles' | 'review' | 'stats' | 'coach'; parts: string[]; query: URLSearchParams };
 const parse = (): Route => {
   const [path, q] = location.hash.replace(/^#\/?/, '').split('?');
   const parts = path.split('/').filter(Boolean);
-  const page = (['home', 'learn', 'puzzles', 'review', 'stats'].includes(parts[0]) ? parts[0] : 'home') as Route['page'];
+  const page = (['home', 'learn', 'puzzles', 'review', 'stats', 'coach'].includes(parts[0]) ? parts[0] : 'home') as Route['page'];
   return { page, parts: parts.slice(1), query: new URLSearchParams(q) };
 };
 export const go = (to: string) => { location.hash = '#/' + to; };
@@ -25,7 +25,7 @@ const NAV: { page: Route['page']; label: string; icon: React.ReactElement }[] = 
   { page: 'learn', label: 'Learn', icon: <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /> },
   { page: 'puzzles', label: 'Puzzles', icon: <path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z" /> },
   { page: 'review', label: 'Review', icon: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4M8 11h6M11 8v6" /></> },
-  { page: 'stats', label: 'Stats', icon: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /> },
+  { page: 'coach', label: 'Coach', icon: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /> },
 ];
 
 function Icon({ children }: { children: React.ReactElement }) {
@@ -48,6 +48,7 @@ export default function App() {
     puzzles: <Puzzles route={route} />,
     review: <Review route={route} />,
     stats: <Stats />,
+    coach: <Stats />,
   }[route.page];
 
   return (
@@ -61,7 +62,7 @@ export default function App() {
             <svg viewBox="0 0 64 64" className="w-8 h-8"><path d="M20 50h24v-5H20zm3-7h18l-2-15h4V18h-5v4h-4v-4h-4v4h-4v-4h-5v10h4z" fill="#fff" /></svg>
           </a>
           {NAV.map((n) => (
-            <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page ? 'page' : undefined} className={`flex flex-col items-center gap-1 w-16 py-2 rounded-2xl text-[11px] font-semibold transition ${route.page === n.page ? 'bg-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.35)]' : 'text-white/60 hover:text-white hover:bg-white/10'}`}>
+            <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'page' : undefined} className={`flex flex-col items-center gap-1 w-16 py-2 rounded-2xl text-[11px] font-semibold transition ${route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'bg-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.35)]' : 'text-white/60 hover:text-white hover:bg-white/10'}`}>
               <Icon>{n.icon}</Icon>{n.label}
             </a>
           ))}
@@ -78,7 +79,7 @@ export default function App() {
       {/* Mobile bottom tab bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 flex justify-around pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]" aria-label="Main">
         {NAV.map((n) => (
-          <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${route.page === n.page ? 'text-white bg-white/15' : 'text-white/60'}`}>
+          <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'text-white bg-white/15' : 'text-white/60'}`}>
             <Icon>{n.icon}</Icon>{n.label}
           </a>
         ))}
