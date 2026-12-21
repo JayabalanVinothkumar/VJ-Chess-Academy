@@ -42,6 +42,8 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
+  // A single game review is full-screen on phones: its own control bar replaces the tab bar.
+  const reviewing = route.page === 'review' && !!route.parts[0];
   const page = {
     home: <Home openSettings={() => setSettingsOpen(true)} />,
     learn: <Learn route={route} />,
@@ -72,12 +74,12 @@ export default function App() {
             Settings
           </button>
         </nav>
-        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-10 max-w-[1400px] mx-auto w-full">
+        <main className={`flex-1 min-w-0 px-3 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 ${reviewing ? 'pb-[calc(84px+env(safe-area-inset-bottom))]' : 'pb-[calc(76px+env(safe-area-inset-bottom))]'} md:pb-10 max-w-[1400px] mx-auto w-full`}>
           <Suspense fallback={<div className="glass p-8 text-center text-white/70">Loading…</div>}>{page}</Suspense>
         </main>
       </div>
       {/* Mobile bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 flex justify-around pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]" aria-label="Main">
+      <nav className={`${reviewing ? 'hidden' : ''} md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 flex justify-around pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]`} aria-label="Main">
         {NAV.map((n) => (
           <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'text-white bg-white/15' : 'text-white/60'}`}>
             <Icon>{n.icon}</Icon>{n.label}

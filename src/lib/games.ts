@@ -205,7 +205,7 @@ export function explainMove(g: ParsedGame, a: GameAnalysis, m: MoveReview): stri
       if (b.captured && VAL[b.captured] >= 3) return `On move ${moveNo}, ${b.san} would have won a ${NAME[b.captured]}; ${m.san} missed it.`;
     } catch { /* ignore */ }
   }
-  return `On move ${moveNo}, ${m.san} dropped the evaluation from ${fmtEval(m.before)} to ${fmtEval(m.after)} (from the mover's side). ${m.bestSan} was stronger.`;
+  return `${m.san} gives away about ${(Math.min(m.cpLoss, 900) / 100).toFixed(1)} pawns' worth of advantage. ${m.bestSan ? `${m.bestSan} was stronger.` : ''}`;
 }
 
 /** Non-pawn material of both sides (Q9 R5 B3 N3). */

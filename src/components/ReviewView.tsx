@@ -70,7 +70,7 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
   const [mode, setMode] = useState<'summary' | 'guided'>(initialPly != null ? 'guided' : 'summary');
   const [sheet, setSheet] = useState(false);
   const [engineState, setEngineState] = useState<'idle' | 'running' | 'unavailable'>('idle');
-  const [line, setLine] = useState<{ fens: string[]; sans: string[]; i: number } | null>(null);
+  const [line, setLine] = useState<{ fens: string[]; sans: string[]; i: number; follow?: boolean } | null>(null);
   const [retry, setRetry] = useState<{ result?: 'ok' | 'bad'; san?: string } | null>(null);
   const [shake, setShake] = useState(0);
   const orientation = game.myColor;
@@ -91,7 +91,7 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
 
   const reviews = useMemo(() => (analysis ? classify(game, analysis) : null), [analysis, game]);
   // Pop the summary up as soon as the analysis is ready (once per game view).
-  useEffect(() => { if (reviews && !opened.current) { opened.current = true; setSheet(true); } }, [reviews]);
+
 
   const keyPlies = useMemo(() => (reviews ?? []).filter((m) => m.color === game.myColor && KEY.includes(m.cls)).map((m) => m.ply + 1), [reviews]);
 
@@ -112,7 +112,7 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
   });
 
   const cur = reviews?.[ply - 1];
-  const startGuided = () => { setSheet(false); setMode('guided'); jump(1, false); };
+  const startGuided = () => { setMode('guided'); jump(1, false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   // ---- Best line: play the engine's line from the position before the current move
   const showBest = () => {
@@ -207,21 +207,98 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
 
   const accW = reviews ? accuracy(reviews, 'w') : 0, accB = reviews ? accuracy(reviews, 'b') : 0;
 
+  const isGood = (c: Cls) => ['best', 'book', 'brilliant', 'great', 'excellent', 'good'].includes(c);
+  const showFollowUp = () => {
+    if (!analysis || !cur) return;
+    const pv = (analysis.lines[ply] || analysis.best[ply] || '').split(' ').filter(Boolean);
+    const fens = [game.fens[ply]], sans: string[] = [];
+    let f = game.fens[ply];
+    for (const u of pv.slice(0, 6)) { const r = applyMove(f, u); if (!r) break; f = r.fen; fens.push(f); sans.push(r.move.san); }
+    if (!sans.length) return;
+    setRetry(null);
+    setLine({ fens, sans, i: 1, follow: true });
+    const r = applyMove(fens[0], pv[0]); r && playMoveSound(r.move);
+  };
+
+  const players = (
+    side: 'top' | 'bottom'
+  ) => {
+    const c = side === 'top' ? (orientation === 'w' ? 'b' : 'w') : orientation;
+    const p = c === 'w' ? game.rec.white : game.rec.black;
+    return (
+      <div className="flex items-center gap-2 text-sm px-0.5 py-1">
+        <Avatar name={p.username} color={c} size={26} />
+        <span className="truncate"><b>{p.username}</b> <span className="text-white/60">({p.rating})</span></span>
+        <span className="flex-1" />
+        <ClockAt game={game} ply={ply} color={c} />
+      </div>
+    );
+  };
+
+  // ---------- controls (shared by the docked phone bar and the desktop panel)
+  const controls = (big: boolean) => mode !== 'guided' ? (
+    <button onClick={startGuided} className="w-full rounded-full font-extrabold text-white text-lg py-3 bg-gradient-to-b from-[#7fc455] to-[#4d9a2a] border border-white/30 shadow-[0_6px_0_#2f6a14,0_10px_24px_-8px_rgba(80,170,40,.8)] active:translate-y-[3px] active:shadow-[0_3px_0_#2f6a14] transition">Start review</button>
+  ) : (
+    <div className={`grid grid-cols-[auto_1fr_1fr_1.6fr] gap-2 ${big ? '' : ''}`}>
+      <Button onClick={() => (line ? lineStep(-1) : step(-1))} aria-label="Previous move" className="!py-3 !px-4">◀</Button>
+      {line
+        ? <Button onClick={() => setLine(null)} className="!py-3 col-span-2">✕ Close line</Button>
+        : <>
+            <Button onClick={showBest} disabled={!cur || mode !== 'guided'} className="!py-3 !px-2">★ Best</Button>
+            {canRetry
+              ? <Button onClick={() => (retry ? setRetry(null) : setRetry({}))} className="!py-3 !px-2">{retry ? 'Cancel' : '↻ Retry'}</Button>
+              : <Button onClick={showFollowUp} disabled={!cur || mode !== 'guided'} className="!py-3 !px-2">Follow-up</Button>}
+          </>}
+      <button onClick={() => (mode !== 'guided' ? startGuided() : line ? lineStep(1) : step(1))} aria-label="Next move"
+        className="rounded-full font-extrabold text-white text-base py-3 bg-gradient-to-b from-[#7fc455] to-[#4d9a2a] border border-white/30 shadow-[0_6px_0_#2f6a14,0_10px_24px_-8px_rgba(80,170,40,.8)] active:translate-y-[3px] active:shadow-[0_3px_0_#2f6a14] transition disabled:opacity-40">
+        {mode !== 'guided' ? 'Start review' : 'Next ▶'}
+      </button>
+    </div>
+  );
+
+  // ---------- the coach's speech bubble
+  const bubble = !analysis ? null : mode !== 'guided' ? (
+    <Bubble>{summaryLine(game, reviews!)}</Bubble>
+  ) : (
+    <Bubble tone={line ? CLS_META.best.color : retry ? undefined : cur ? CLS_META[cur.cls].color : undefined}>
+      {line ? (
+        <>
+          <div className="font-bold flex items-center gap-2"><Badge cls="best" size={20} /> {line.follow ? 'Engine follow-up' : 'Best line'}</div>
+          <div className="text-sm mt-1 font-mono leading-relaxed">{line.sans.map((x, i) => <span key={i} className={i === line.i - 1 ? 'bg-[#3fbf5f]/25 rounded px-0.5 font-bold' : ''}>{x} </span>)}</div>
+        </>
+      ) : retry ? (
+        retry.result === 'ok' ? <><div className="font-bold text-[#2c9b49]">✓ {retry.san} – that's it!</div><div className="text-sm mt-1">That keeps the advantage. Remember this pattern.</div></>
+        : retry.result === 'bad' ? <><div className="font-bold text-[#d6384a]">✗ {retry.san} isn't better.</div><div className="text-sm mt-1">Try again, or tap Best to see the engine's move.</div></>
+        : <><div className="font-bold">Find a better move</div><div className="text-sm mt-1">You're back before {cur!.san}. Make your move on the board.</div></>
+      ) : cur && said ? (
+        <>
+          <div className="font-bold flex items-center gap-2 text-[15px]"><Badge cls={cur.cls} size={24} />
+            <span><span style={{ color: CLS_META[cur.cls].color }}>{cur.san}{annotation(cur.cls)}</span> is {['inaccuracy', 'excellent'].includes(cur.cls) ? 'an' : 'a'} {CLS_META[cur.cls].label.toLowerCase()}{['best', 'great', 'good', 'excellent', 'book', 'brilliant'].includes(cur.cls) ? ' move' : ''}</span>
+            <span className="ml-auto text-xs font-bold px-1.5 py-0.5 rounded-md bg-[#1b1f2a] text-white tabular-nums">{fmtEval(analysis.evals[ply])}</span>
+          </div>
+          <div className="text-sm mt-1 leading-snug">{cur.cls === 'book' ? `${game.openingName}. Known opening theory.` : said.body}</div>
+          {cur.bestSan && !isGood(cur.cls) && (
+            <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#3fbf5f]/15 border border-[#3fbf5f]/50 px-2.5 py-1.5">
+              <Badge cls="best" size={20} />
+              <span className="text-sm"><b>{cur.bestSan}</b> was best{bestLine(cur) && <span className="text-[#4a5060]"> · {bestLine(cur)}</span>}</span>
+            </div>
+          )}
+        </>
+      ) : (
+        <><div className="font-bold">Let's go through it.</div><div className="text-sm mt-1">Tap Next to step through the game.</div></>
+      )}
+    </Bubble>
+  );
+
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,600px)_1fr] items-start">
       <div className="lg:sticky lg:top-4">
-        <div className="flex items-center justify-between text-sm mb-1.5 px-1">
-          <span className="truncate"><b>{orientation === 'w' ? game.rec.black.username : game.rec.white.username}</b> ({orientation === 'w' ? game.rec.black.rating : game.rec.white.rating})</span>
-          <ClockAt game={game} ply={ply} color={orientation === 'w' ? 'b' : 'w'} />
-        </div>
+        {players('top')}
         <div className="flex gap-1.5 sm:gap-2">
           <EvalBar cp={evalNow} orientation={orientation} />
           <div className="flex-1 min-w-0"><Board fen={fen} orientation={orientation} movable={movable} onMove={(f, t, p) => { void onRetryMove(f, t, p); }} lastMove={lastMove} arrows={arrows} badge={badge} badges={badges} shake={shake} /></div>
         </div>
-        <div className="flex items-center justify-between text-sm mt-1.5 px-1">
-          <span className="truncate"><b>{orientation === 'w' ? game.rec.white.username : game.rec.black.username}</b> ({game.myRating})</span>
-          <ClockAt game={game} ply={ply} color={orientation} />
-        </div>
+        {players('bottom')}
       </div>
 
       <div className="space-y-3 sm:space-y-4">
@@ -230,76 +307,24 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
             <Ring value={progress} size={64} stroke={6} label="Analysis progress"><span className="text-xs font-bold">{Math.round(progress * 100)}%</span></Ring>
             <div className="text-sm">{engineState === 'unavailable' ? 'Engine unavailable in this browser – the review needs Stockfish.' : <><b>Reviewing your game…</b><div className="text-white/70">Stockfish checks every move. This takes about half a minute.</div></>}</div>
           </Card>
-        ) : mode === 'summary' ? (
+        ) : mode !== 'guided' ? (
           <Card className="p-4 sm:p-5" reveal={false}>
-            <div className="flex items-start gap-3">
-              <Coach />
-              <Bubble>{summaryLine(game, reviews!)}</Bubble>
-            </div>
-            <div className="grid grid-cols-2 gap-3 mt-4 text-center">
-              {(['w', 'b'] as const).map((c) => (
-                <div key={c} className={`p-3 rounded-2xl ${c === game.myColor ? 'bg-white/15 border border-white/30' : 'bg-white/5'}`}>
-                  <div className="text-xs text-white/60 truncate">{c === 'w' ? game.rec.white.username : game.rec.black.username}</div>
-                  <div className="text-3xl font-extrabold tabular-nums">{(c === 'w' ? accW : accB).toFixed(1)}</div>
-                  <div className="text-[11px] text-white/60">accuracy</div>
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 mt-4">
-              <Button variant="primary" className="flex-1 !py-3 !text-base" onClick={startGuided}>Start review</Button>
-              <Button className="!py-3" onClick={() => setSheet(true)}>Summary</Button>
-            </div>
-            <MoveList className="mt-4 max-h-48" moves={game.sans.map((san, i) => ({ san, cls: reviews?.[i]?.cls }))} current={ply} onSelect={(p) => { setMode('guided'); jump(p, false); }} />
+            <SummaryBody game={game} reviews={reviews!} analysis={analysis} onStart={startGuided} onJump={(p) => { setMode('guided'); jump(p, false); }} hideStart />
+            <div className="hidden md:block mt-4">{controls(true)}</div>
           </Card>
         ) : (
-          <Card className="p-3.5 sm:p-5" reveal={false}>
-            {/* coach comment */}
-            <div className="flex items-start gap-3 min-h-[92px]">
-              <Coach size={46} />
-              <Bubble tone={line ? CLS_META.best.color : retry ? undefined : cur ? CLS_META[cur.cls].color : undefined}>
-                {line ? (
-                  <>
-                    <div className="font-bold flex items-center gap-2"><Badge cls="best" size={20} /> Best line</div>
-                    <div className="text-sm mt-1 font-mono leading-relaxed">{line.sans.map((s, i) => <span key={i} className={i === line.i - 1 ? 'bg-[#3fbf5f]/25 rounded px-0.5 font-bold' : ''}>{s} </span>)}</div>
-                    <div className="text-xs text-[#5b6070] mt-1">Eval before the move: {fmtEval(cur!.before * (cur!.color === 'w' ? 1 : -1))}</div>
-                  </>
-                ) : retry ? (
-                  retry.result === 'ok' ? <><div className="font-bold text-[#2c9b49]">✓ {retry.san} – that's it!</div><div className="text-sm mt-1">That keeps the advantage. Remember this pattern.</div></>
-                  : retry.result === 'bad' ? <><div className="font-bold text-[#d6384a]">✗ {retry.san} isn't better.</div><div className="text-sm mt-1">Try again, or tap Best to see the engine's move.</div></>
-                  : <><div className="font-bold">Find a better move</div><div className="text-sm mt-1">You're back before {cur!.san}. Make your move on the board.</div></>
-                ) : cur && said ? (
-                  <>
-                    <div className="font-bold flex items-center gap-2"><Badge cls={cur.cls} size={22} /> <span>{Math.floor(cur.ply / 2) + 1}{cur.color === 'w' ? '.' : '...'} {cur.san}<span style={{ color: CLS_META[cur.cls].color }}>{annotation(cur.cls)}</span> <span className="font-semibold text-[#5b6070]">{CLS_META[cur.cls].label}</span></span></div>
-                    <div className="text-sm mt-1 leading-snug">{said.body}</div>
-                    {cur.bestSan && !['best', 'book', 'brilliant', 'great'].includes(cur.cls) && (
-                      <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#3fbf5f]/15 border border-[#3fbf5f]/50 px-2.5 py-1.5">
-                        <Badge cls="best" size={20} />
-                        <span className="text-sm"><b>Best: {cur.bestSan}</b>{bestLine(cur) && <span className="text-[#4a5060]"> · {bestLine(cur)}</span>}</span>
-                      </div>
-                    )}
-                    <div className="text-xs text-[#5b6070] mt-1">Eval after the move: {fmtEval(analysis.evals[ply])}</div>
-                  </>
-                ) : (
-                  <><div className="font-bold">Let's go through it.</div><div className="text-sm mt-1">Tap Next to step through the game, or jump between key moments.</div></>
-                )}
-              </Bubble>
-            </div>
-            {/* controls */}
-            <div className="grid grid-cols-4 gap-2 mt-3">
-              <Button onClick={() => (line ? lineStep(-1) : step(-1))} aria-label="Previous move" className="!py-3">◀</Button>
-              <Button onClick={line ? () => setLine(null) : showBest} disabled={!cur} className="!py-3">{line ? 'Back' : '★ Best'}</Button>
-              <Button onClick={() => (retry ? setRetry(null) : setRetry({}))} disabled={!canRetry || !!line} className="!py-3">{retry ? 'Cancel' : '↻ Retry'}</Button>
-              <Button variant="primary" onClick={() => (line ? lineStep(1) : step(1))} aria-label="Next move" className="!py-3">Next ▶</Button>
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-2 text-sm">
+          <Card className="p-3 sm:p-5" reveal={false}>
+            <div className="flex items-start gap-3 min-h-[86px]"><Coach size={44} />{bubble}</div>
+            <div className="hidden md:block mt-3">{controls(true)}</div>
+            <div className="flex items-center justify-between gap-2 mt-3 text-sm">
               <Button className="!py-1.5 !px-3 !text-xs" onClick={() => nextKey(-1)} disabled={!keyPlies.some((p) => p < ply)}>⟨ Key moment</Button>
               <span className="text-white/60 text-xs">Move {Math.ceil(ply / 2) || 0}/{Math.ceil(game.sans.length / 2)}</span>
               <Button className="!py-1.5 !px-3 !text-xs" onClick={() => nextKey(1)} disabled={!keyPlies.some((p) => p > ply)}>Key moment ⟩</Button>
             </div>
             <EvalGraph className="mt-3" height={64} evals={analysis.evals} current={ply} onSelect={(p) => jump(p, false)} marks={(reviews ?? []).filter((m) => KEY.includes(m.cls)).map((m) => ({ ply: m.ply + 1, color: CLS_META[m.cls].color }))} />
-            <MoveList className="mt-3 max-h-44" moves={game.sans.map((san, i) => ({ san, cls: reviews?.[i]?.cls }))} current={ply} onSelect={(p) => jump(p, false)} />
+            <MoveList className="mt-3 max-h-56" moves={game.sans.map((san, i) => ({ san, cls: reviews?.[i]?.cls }))} current={ply} onSelect={(p) => jump(p, false)} />
             <div className="flex flex-wrap gap-2 mt-3">
-              <Button className="!py-1.5 !text-xs" onClick={() => setSheet(true)}>Summary</Button>
+              <Button className="!py-1.5 !text-xs" onClick={() => { setMode('summary'); setLine(null); setRetry(null); }}>Summary</Button>
               <Button className="!py-1.5 !text-xs" onClick={practice}>Practice my mistakes</Button>
               {game.rec.url && <a href={game.rec.url} target="_blank" rel="noreferrer"><Button className="!py-1.5 !text-xs">Chess.com ↗</Button></a>}
             </div>
@@ -308,13 +333,25 @@ export function GameReview({ game, initialPly }: { game: ParsedGame; initialPly?
         <div className="text-xs text-white/60 px-1">{game.openingName} · {game.date.toLocaleDateString()} · {fmtTC(game.rec.time_control)} · {game.result === 'W' ? 'Won' : game.result === 'L' ? 'Lost' : 'Draw'} ({game.howEnded})</div>
       </div>
 
-      {reviews && analysis && (
-        <Sheet open={sheet} onClose={() => setSheet(false)} title="Game Review">
-          <SummaryBody game={game} reviews={reviews} analysis={analysis} onStart={startGuided} onJump={(p) => { setSheet(false); setMode('guided'); jump(p, false); }} />
-        </Sheet>
+      {/* Phone: docked control bar, Chess.com-style (the app's tab bar is hidden on this screen) */}
+      {analysis && (
+        <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 px-3 pt-2 pb-[max(.6rem,env(safe-area-inset-bottom))]">
+          {controls(false)}
+        </div>
       )}
     </div>
   );
+}
+
+/** Initial-letter avatar (original, no external images). */
+function Avatar({ name, color, size = 28 }: { name: string; color: 'w' | 'b'; size?: number }) {
+  return <span className={`inline-grid place-items-center rounded-lg font-extrabold shrink-0 ${color === 'w' ? 'bg-[#f2efe8] text-[#3b3530]' : 'bg-[#3a3632] text-white'}`} style={{ width: size, height: size, fontSize: size * 0.5 }} aria-hidden>{name[0]?.toUpperCase()}</span>;
+}
+
+/** Estimated playing strength for one game, from accuracy relative to the player's rating. */
+export function gameRating(acc: number, rating: number) {
+  const expected = Math.min(90, 55 + (rating - 800) / 50); // typical accuracy at this rating
+  return Math.round(Math.max(250, Math.min(rating + 700, Math.max(rating - 700, rating + (acc - expected) * 25))) / 50) * 50;
 }
 
 /** First n moves of a UCI line as SAN. */
@@ -334,7 +371,7 @@ function summaryLine(game: ParsedGame, reviews: MoveReview[]) {
   return <><b>{res} with {acc.toFixed(1)}% accuracy.</b> <span className="text-sm">{tail}</span></>;
 }
 
-function SummaryBody({ game, reviews, analysis, onStart, onJump }: { game: ParsedGame; reviews: MoveReview[]; analysis: GameAnalysis; onStart: () => void; onJump: (p: number) => void }) {
+function SummaryBody({ game, reviews, analysis, onStart, onJump, hideStart }: { game: ParsedGame; reviews: MoveReview[]; analysis: GameAnalysis; onStart: () => void; onJump: (p: number) => void; hideStart?: boolean }) {
   const cW = countCls(reviews, 'w'), cB = countCls(reviews, 'b');
   const accW = accuracy(reviews, 'w'), accB = accuracy(reviews, 'b');
   const rows: Cls[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -350,10 +387,25 @@ function SummaryBody({ game, reviews, analysis, onStart, onJump }: { game: Parse
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3"><Coach /><Bubble>{summaryLine(game, reviews)}</Bubble></div>
+      <EvalGraph height={70} evals={analysis.evals} current={-1} onSelect={(p) => onJump(p)} marks={reviews.filter((m) => KEY.includes(m.cls)).map((m) => ({ ply: m.ply + 1, color: CLS_META[m.cls].color }))} />
       <div className="grid grid-cols-[1fr_auto_1fr] items-center text-center gap-2">
-        <div><div className="text-xs text-white/60 truncate">{game.rec.white.username}</div><div className="text-3xl font-extrabold tabular-nums">{accW.toFixed(1)}</div></div>
-        <div className="text-xs text-white/50">Accuracy</div>
-        <div><div className="text-xs text-white/60 truncate">{game.rec.black.username}</div><div className="text-3xl font-extrabold tabular-nums">{accB.toFixed(1)}</div></div>
+        {(['w', 'b'] as const).map((c, i) => {
+          const p = c === 'w' ? game.rec.white : game.rec.black;
+          const acc = c === 'w' ? accW : accB;
+          return (
+            <div key={c} className={`flex flex-col items-center gap-1 ${i ? 'order-3' : 'order-1'}`}>
+              <Avatar name={p.username} color={c} size={40} />
+              <div className="text-xs text-white/70 truncate max-w-full">{p.username}{c === game.myColor ? ' (you)' : ''}</div>
+              <div className={`px-3 py-1 rounded-xl text-2xl font-extrabold tabular-nums ${c === 'w' ? 'bg-[#f2efe8] text-[#26211c]' : 'bg-[#2c2926] text-white border border-white/15'}`}>{acc.toFixed(1)}</div>
+            </div>
+          );
+        })}
+        <div className="order-2 text-xs text-white/60 leading-tight">Accuracy</div>
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center text-center gap-2 -mt-1">
+        <div className="text-xl font-extrabold tabular-nums">{gameRating(accW, game.rec.white.rating)}</div>
+        <div className="text-xs text-white/60 leading-tight">Game rating<br /><span className="text-[10px]">(estimate)</span></div>
+        <div className="text-xl font-extrabold tabular-nums">{gameRating(accB, game.rec.black.rating)}</div>
       </div>
       <div className="rounded-2xl bg-white/5 border border-white/10 divide-y divide-white/5">
         {rows.map((k) => (
@@ -383,7 +435,7 @@ function SummaryBody({ game, reviews, analysis, onStart, onJump }: { game: Parse
           <div className="mt-1 text-[#8fc0ff] text-xs">Tap to jump there →</div>
         </button>
       )}
-      <Button variant="primary" className="w-full !py-3 !text-base" onClick={onStart}>Start review</Button>
+      {!hideStart && <Button variant="primary" className="w-full !py-3 !text-base" onClick={onStart}>Start review</Button>}
     </div>
   );
 }
