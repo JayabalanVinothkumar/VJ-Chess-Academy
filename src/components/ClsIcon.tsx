@@ -15,7 +15,22 @@ const TEXT: Partial<Record<Cls, string>> = { brilliant: '!!', great: '!', inaccu
 /** Standard symbol appended to a move in notation, e.g. "Nb5?" or "Qxf7!!". */
 export const annotation = (cls?: Cls) => (cls ? TEXT[cls] ?? '' : '');
 
-export function ClsIcon({ cls, size = 20, className = '' }: { cls: Cls; size?: number; className?: string }) {
+/** Board icons: move classes plus puzzle feedback (✓ correct, ✗ incorrect). */
+export type IconKind = Cls | 'correct' | 'incorrect';
+const EXTRA = {
+  correct: { label: 'Correct', color: '#5fae3a', glyph: <path d="M6.5 12.5l3.6 3.6 7.4-7.6" stroke="#fff" strokeWidth={2.8} fill="none" strokeLinecap="round" strokeLinejoin="round" /> },
+  incorrect: { label: 'Incorrect', color: '#e2412f', glyph: <path d="M8 8l8 8M16 8l-8 8" stroke="#fff" strokeWidth={2.8} strokeLinecap="round" /> },
+};
+
+export function ClsIcon({ cls, size = 20, className = '' }: { cls: IconKind; size?: number; className?: string }) {
+  if (cls === 'correct' || cls === 'incorrect') {
+    const e = EXTRA[cls];
+    return (
+      <svg viewBox="0 0 24 24" width={size} height={size} className={`shrink-0 ${className}`} role="img" aria-label={e.label}>
+        <circle cx="12" cy="12" r="11" fill={e.color} stroke="#fff" strokeWidth={size >= 26 ? 1.6 : 0} />{e.glyph}
+      </svg>
+    );
+  }
   const m = CLS_META[cls];
   const t = TEXT[cls];
   return (

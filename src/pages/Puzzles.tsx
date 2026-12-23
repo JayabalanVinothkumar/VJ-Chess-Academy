@@ -7,6 +7,7 @@ import type { PatternId } from '../lib/mistakes';
 import { Board, type Arrow } from '../components/Board';
 import { Card, Button, Segmented, Pill, CountUp, RollingNumber, BlurWords, Empty } from '../components/Glass';
 import { Confetti } from '../components/Confetti';
+import { ClsIcon } from '../components/ClsIcon';
 import { applyMove, playMoveSound, turnOf } from '../lib/chessUtil';
 import { nextPuzzle, recordResult, pool, THEMES, defaultProgress, type Mode, type Puzzle, type PuzzleProgress } from '../lib/puzzles';
 import { useStored } from '../lib/storage';
@@ -46,6 +47,7 @@ export default function Puzzles({ route }: { route: Route }) {
     <div className="space-y-3 sm:space-y-4">
       {/* Phone: one compact line of stats so the board sits near the top of the screen */}
       <div className="md:hidden flex items-center gap-2 text-sm">
+        <a href="#/home" className="grid place-items-center w-9 h-9 rounded-full bg-white/10 border border-white/15" aria-label="Back to Home">‹</a>
         <span className="font-bold text-base mr-auto">Puzzles</span>
         <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15">⭐ <b><RollingNumber value={pr.rating} /></b></span>
         <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15">🔥 <b>{pr.streak}</b></span>
@@ -99,11 +101,34 @@ function RatingCurve({ history }: { history: { t: number; r: number }[] }) {
   );
 }
 
-interface PuzzleViewProps { puzzle: Puzzle; onDone: (ok: boolean, seconds: number) => void; rated: boolean; compact?: boolean; autoNext?: boolean; footer?: React.ReactNode }
+interface PuzzleViewProps {
+  puzzle: Puzzle; onDone: (ok: boolean, seconds: number) => void; rated: boolean; compact?: boolean; autoNext?: boolean; footer?: React.ReactNode;
+  /** Rating change to show once the puzzle is over (Trainer). */
+  result?: { ok: boolean; before: number; after: number } | null;
+  /** When given, a Chess.com-style docked bar with Hint / Retry / Solution / Next is shown. */
+  onNext?: () => void;
+  extra?: React.ReactNode;
+}
 
-/** Plays one puzzle: animates the opponent's first move, checks the solver's moves,
- *  shakes and shows the refutation on a wrong move, offers 3-step hints. */
-export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleViewProps) {
+const GREEN_SQ = 'rgba(115,190,70,.6)', RED_SQ = 'rgba(226,65,47,.55)', HINT_SQ = 'rgba(90,169,255,.55)';
+
+function Elapsed({ start, running }: { start: number; running: boolean }) {
+  const [now, setNow] = useState(Date.now());
+  const frozen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!running) { frozen.current = frozen.current ?? Date.now(); return; }
+    frozen.current = null;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [running]);
+  const s = Math.max(0, Math.floor(((frozen.current ?? now) - start) / 1000));
+  return <span className="font-mono tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
+}
+
+/** Plays one puzzle the Chess.com way: opponent's move animates in, each of your moves gets a
+ *  ✓ or ✗ on the board, a wrong move stays on the board until you Retry or ask for the Solution,
+ *  and the puzzle's rating is revealed at the end with your rating change. */
+export function PuzzleView({ puzzle, onDone, rated, compact, footer, result, onNext, extra }: PuzzleViewProps) {
   const startFen = puzzle.fen;
   const [fen, setFen] = useState(startFen);
   const [idx, setIdx] = useState(0);
@@ -113,24 +138,41 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
   const [shake, setShake] = useState(0);
   const [arrows, setArrows] = useState<Arrow[]>([]);
   const [highlights, setHighlights] = useState<Record<string, string>>({});
-  const started = useRef(Date.now());
+  const [badge, setBadge] = useState<{ square: string; cls: 'correct' | 'incorrect' } | null>(null);
+  const [goodMove, setGoodMove] = useState(false);
+  const [start, setStart] = useState(Date.now());
   const failed = useRef(false);
   const reported = useRef(false);
   const fenBefore = useRef(startFen);
-  useEffect(() => { if (state === 'play') fenBefore.current = fen; }, [fen, state]);
   const solver = puzzle.moves.length ? (turnOf(startFen) === 'w' ? 'b' : 'w') : turnOf(startFen);
+  const done = state === 'solved' || state === 'shown';
+  const finished = reported.current || done;
 
-  const report = (ok: boolean) => { if (reported.current) return; reported.current = true; onDone(ok, Math.round((Date.now() - started.current) / 1000)); };
+  const report = (ok: boolean) => { if (reported.current) return; reported.current = true; onDone(ok, Math.round((Date.now() - start) / 1000)); };
+
+  // Docked bar replaces the app's tab bar on phones while a puzzle is open.
+  useEffect(() => {
+    if (!onNext) return;
+    document.body.classList.add('docked-ui');
+    return () => document.body.classList.remove('docked-ui');
+  }, [!!onNext]);
 
   // Play the opponent's setup move.
   useEffect(() => {
     const t = setTimeout(() => {
       const r = applyMove(startFen, puzzle.moves[0]);
-      if (r) { playMoveSound(r.move); setFen(r.fen); setLast([r.move.from, r.move.to]); }
-      setIdx(1); setState('play'); started.current = Date.now();
-    }, 500);
+      if (r) { playMoveSound(r.move); setFen(r.fen); setLast([r.move.from, r.move.to]); fenBefore.current = r.fen; }
+      setIdx(1); setState('play'); setStart(Date.now());
+    }, 550);
     return () => clearTimeout(t);
   }, [puzzle.id]);
+
+  const markMove = (from: string, to: string, kind: 'correct' | 'incorrect') => {
+    const c = kind === 'correct' ? GREEN_SQ : RED_SQ;
+    setHighlights({ [from]: c, [to]: c });
+    setBadge({ square: to, cls: kind });
+    setLast(null);
+  };
 
   const [checking, setChecking] = useState(false);
   const onMove = async (from: string, to: string, promotion?: string) => {
@@ -147,43 +189,45 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
       try {
         const a = await engine.analyse(r.fen, { depth: 11 });
         const l = a.lines[0] ?? {};
-        // score is from the opponent's view (side to move) – flip it
         const mine = l.mate != null ? (l.mate > 0 ? -10000 : 10000) : -(l.cp ?? 0);
         ok = Math.min(mine, 1000) >= Math.min(puzzle.targetCp, 1000) - 60;
       } catch { ok = false; }
       setChecking(false);
     }
+    setFen(r.fen); setArrows([]);
     if (ok) {
       playMoveSound(r.move);
-      setFen(r.fen); setLast([r.move.from, r.move.to]); setArrows([]); setHighlights({});
+      markMove(r.move.from, r.move.to, 'correct');
       if (idx + 1 >= puzzle.moves.length || mate) {
         setState('solved'); SoundManager.play('correct'); report(!failed.current); return;
       }
+      setGoodMove(true);
+      SoundManager.play('correct');
       const reply = applyMove(r.fen, puzzle.moves[idx + 1])!;
-      setTimeout(() => { playMoveSound(reply.move); setFen(reply.fen); setLast([reply.move.from, reply.move.to]); setIdx(idx + 2); }, 380);
       setIdx(idx + 1);
+      setTimeout(() => {
+        playMoveSound(reply.move); setFen(reply.fen); fenBefore.current = reply.fen;
+        setHighlights({}); setBadge(null); setLast([reply.move.from, reply.move.to]); setIdx(idx + 2); setGoodMove(false);
+      }, 650);
     } else {
       SoundManager.play('wrong');
-      setShake((s) => s + 1);
+      setShake((x) => x + 1);
       failed.current = true;
-      setFen(r.fen); setLast([r.move.from, r.move.to]);
+      markMove(r.move.from, r.move.to, 'incorrect');
       setState('wrong');
       report(false);
-      // Show the refutation: the engine's best reply if available.
-      engine.analyse(r.fen, { depth: 10 }).then((a) => {
-        if (a.best) setArrows([{ from: a.best.slice(0, 2), to: a.best.slice(2, 4), color: 'red' }]);
-      }).catch(() => {});
-      setTimeout(() => { setFen(fenBefore.current); setLast(null); }, 1400);
+      engine.analyse(r.fen, { depth: 10 }).then((a) => { if (a.best) setArrows([{ from: a.best.slice(0, 2), to: a.best.slice(2, 4), color: 'red' }]); }).catch(() => {});
     }
   };
-  const retry = () => { setFen(fenBefore.current); setArrows([]); setState('play'); };
+  const retry = () => { setFen(fenBefore.current); setArrows([]); setHighlights({}); setBadge(null); setLast(null); setState('play'); };
   const showSolution = async () => {
-    setState('shown'); setArrows([]); report(false);
+    setState('shown'); setArrows([]); setBadge(null); setHighlights({}); report(false);
     let f = fenBefore.current;
+    setFen(f);
     for (let k = idx; k < puzzle.moves.length; k++) {
       const r = applyMove(f, puzzle.moves[k]);
       if (!r) break;
-      await new Promise((res) => setTimeout(res, 650));
+      await new Promise((res) => setTimeout(res, 700));
       playMoveSound(r.move); f = r.fen; setFen(f); setLast([r.move.from, r.move.to]);
     }
   };
@@ -192,35 +236,82 @@ export function PuzzleView({ puzzle, onDone, rated, compact, footer }: PuzzleVie
     setHintLevel(next);
     failed.current = failed.current || next >= 3;
     const mv = puzzle.moves[idx];
-    if (next >= 2) setHighlights({ [mv.slice(0, 2)]: 'rgba(90,169,255,.55)' });
+    if (next >= 2) setHighlights({ [mv.slice(0, 2)]: HINT_SQ });
     if (next >= 3) setArrows([{ from: mv.slice(0, 2), to: mv.slice(2, 4), color: 'blue' }]);
   };
   const themeText = puzzle.themes.filter((t) => THEME_LABEL[t] || t === 'mate' || t === 'advantage').map((t) => THEME_LABEL[t] ?? (t === 'mate' ? 'Checkmate' : 'Win material')).join(', ') || 'Tactic';
+  const delta = result ? result.after - result.before : 0;
+
+  // ---- banner above the board
+  const tone = state === 'wrong' ? 'bg-[#e2412f]' : state === 'solved' || goodMove ? 'bg-[#5fae3a]' : 'bg-white/12';
+  const banner = (
+    <div className={`flex items-center gap-2.5 rounded-xl px-3 py-2 mb-2 text-white transition-colors ${tone} border border-white/15`} role="status">
+      {state === 'wrong' ? <ClsIcon cls="incorrect" size={26} />
+        : state === 'solved' || goodMove ? <ClsIcon cls="correct" size={26} />
+        : <span className={`w-6 h-6 rounded-md border-2 border-white/60 shrink-0 ${solver === 'w' ? 'bg-white' : 'bg-[#2a2622]'}`} aria-hidden />}
+      <div className="flex-1 min-w-0 leading-tight">
+        <div className="font-extrabold">
+          {state === 'intro' ? 'Get ready…'
+            : state === 'wrong' ? 'Incorrect'
+            : state === 'solved' ? (failed.current ? 'Solved with help' : 'Solved!')
+            : state === 'shown' ? 'Solution'
+            : goodMove ? 'Best move! Keep going…'
+            : checking ? 'Checking your move…'
+            : 'Your turn'}
+        </div>
+        <div className="text-xs text-white/80">
+          {state === 'play' && !goodMove ? `Find the best move for ${solver === 'w' ? 'White' : 'Black'}` : state === 'wrong' ? 'Try again or see the solution' : done ? themeText : ' '}
+        </div>
+      </div>
+      {result && rated && <span key={result.after} className={`pop-in px-2 py-0.5 rounded-lg font-extrabold tabular-nums ${delta >= 0 ? 'bg-white text-[#3e8a1e]' : 'bg-white text-[#c4321f]'}`}>{delta >= 0 ? '+' : ''}{delta}</span>}
+      <span className="text-sm text-white/85"><Elapsed start={start} running={state === 'play'} /></span>
+    </div>
+  );
+
+  // ---- buttons (desktop card + phone dock)
+  const leftButtons = (
+    <>
+      {state === 'wrong'
+        ? <Button onClick={retry} className="!py-3">↻ Retry</Button>
+        : <Button onClick={hint} disabled={state !== 'play' || hintLevel >= 3} className="!py-3">💡 Hint{hintLevel ? ` ${hintLevel}/3` : ''}</Button>}
+      <Button onClick={showSolution} disabled={done || state === 'intro'} className="!py-3">Solution</Button>
+    </>
+  );
+  const nextBtn = onNext && (
+    <button onClick={onNext} disabled={!finished} className="rounded-full font-extrabold text-white text-base py-3 bg-gradient-to-b from-[#7fc455] to-[#4d9a2a] border border-white/30 shadow-[0_6px_0_#2f6a14] active:translate-y-[3px] active:shadow-[0_3px_0_#2f6a14] transition disabled:opacity-40 disabled:shadow-none">
+      Next ▶
+    </button>
+  );
 
   return (
     <div className={`grid gap-3 sm:gap-4 ${compact ? '' : 'lg:grid-cols-[minmax(0,560px)_1fr]'} items-start`}>
-      <Board className="board-fit" fen={fen} orientation={solver} movable={state === 'play' ? solver : 'none'} onMove={(f, t, p) => { void onMove(f, t, p); }} lastMove={last} arrows={arrows} highlights={highlights} shake={shake} />
+      <div>
+        {banner}
+        <Board className="board-fit" fen={fen} orientation={solver} movable={state === 'play' && !goodMove ? solver : 'none'} onMove={(f, t, p) => { void onMove(f, t, p); }} lastMove={last} arrows={arrows} highlights={highlights} badge={badge} shake={shake} />
+      </div>
       <Card className="p-3.5 sm:p-5" reveal={false}>
-        <div className="flex items-center justify-between">
-          <div className="font-bold text-base sm:text-lg">{solver === 'w' ? 'White' : 'Black'} to move</div>
-          {rated ? <Pill>Rated · {puzzle.rating}</Pill> : <Pill>Unrated</Pill>}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm text-white/70">Puzzle rating</div>
+          {done || state === 'wrong'
+            ? <span key="r" className="pop-in font-extrabold text-lg tabular-nums">{puzzle.rating}</span>
+            : <span className="font-extrabold text-lg text-white/40 tracking-widest" aria-label="Hidden until solved">• • •</span>}
         </div>
-        {puzzle.note && <p className="text-sm text-white/70 mt-1">{puzzle.note}</p>}
-        <div className="mt-2 sm:mt-3 min-h-[2.5rem] text-sm sm:text-base" role="status">
-          {state === 'intro' && <span className="text-white/70">Watch the opponent's move…</span>}
-          {state === 'play' && checking && <span className="text-white/70">Checking your move…</span>}
-          {state === 'play' && !checking && <span>Find the best move.{hintLevel >= 1 && <span className="block text-sm text-[#8fc0ff] mt-1">Theme: {themeText}</span>}{hintLevel >= 2 && <span className="block text-sm text-[#8fc0ff]">Piece: the highlighted one.</span>}</span>}
-          {state === 'wrong' && <span className="text-blunder font-semibold">✗ Not that. The red arrow shows the refutation.</span>}
-          {state === 'solved' && <span className="text-best font-semibold">✓ Solved!{failed.current ? ' (with help – unrated result counts as a miss)' : ''}</span>}
-          {state === 'shown' && <span className="text-white/80">Solution shown.</span>}
-        </div>
-        <div className="flex flex-wrap gap-2 mt-2 sm:mt-3 [&>button]:py-2.5 [&>button]:px-5">
-          {state === 'play' && <Button onClick={hint} disabled={hintLevel >= 3}>💡 Hint {hintLevel ? `${hintLevel}/3` : ''}</Button>}
-          {state === 'wrong' && <><Button variant="primary" onClick={retry}>Retry</Button><Button onClick={showSolution}>Show solution</Button></>}
-        </div>
+        {!rated && <div className="text-xs text-white/50">Unrated</div>}
+        {puzzle.note && <p className="text-sm text-white/70 mt-2">{puzzle.note}</p>}
+        {state === 'play' && hintLevel >= 1 && <div className="mt-2 text-sm text-[#8fc0ff]">💡 Theme: {themeText}{hintLevel >= 2 ? ' · move the highlighted piece' : ''}</div>}
+        {state === 'wrong' && <div className="mt-2 text-sm text-white/80">The red arrow shows how your opponent answers that move.</div>}
+        {done && <div className="mt-2 text-sm text-white/80">Theme: <b>{themeText}</b></div>}
+        <div className={`${onNext ? 'hidden md:grid' : 'grid'} grid-cols-2 gap-2 mt-3`}>{leftButtons}</div>
+        {onNext && <div className="hidden md:block mt-2">{nextBtn && <div className="grid">{nextBtn}</div>}</div>}
+        {extra}
         {footer}
-        <div className="text-[11px] sm:text-xs text-white/50 mt-3 sm:mt-4">Puzzle {puzzle.id} · themes: {puzzle.themes.join(', ') || '—'}{puzzle.opening ? ` · opening: ${puzzle.opening}` : ''}</div>
+        <div className="text-[11px] sm:text-xs text-white/40 mt-3">#{puzzle.id}</div>
       </Card>
+      {onNext && (
+        <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 px-3 pt-2 pb-[max(.6rem,env(safe-area-inset-bottom))]">
+          <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-2">{leftButtons}{nextBtn}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -229,6 +320,7 @@ function Trainer({ mode, theme, openings }: { mode: Mode; theme: string; opening
   const [puzzle, setPuzzle] = useState<Puzzle | null | undefined>(undefined);
   const [result, setResult] = useState<{ ok: boolean; before: number; after: number } | null>(null);
   const [confetti, setConfetti] = useState(0);
+  const [autoNext, setAutoNext] = useStored<boolean>('puzzleAutoNext', false);
   const seen = useRef(new Set<string>());
   const load = useCallback(async () => {
     setResult(null);
@@ -238,6 +330,12 @@ function Trainer({ mode, theme, openings }: { mode: Mode; theme: string; opening
     setPuzzle(p);
   }, [mode, theme, openings.join()]);
   useEffect(() => { load(); }, [load]);
+  // Auto-advance after a correct solve, like Chess.com's "auto next".
+  useEffect(() => {
+    if (!autoNext || !result?.ok) return;
+    const t = setTimeout(load, 1300);
+    return () => clearTimeout(t);
+  }, [result, autoNext]);
   const rated = mode !== 'review';
   const onDone = (ok: boolean, secs: number) => {
     const r = recordResult(puzzle!, ok, secs, rated);
@@ -249,13 +347,12 @@ function Trainer({ mode, theme, openings }: { mode: Mode; theme: string; opening
   if (puzzle === null) return <Card className="p-8"><Empty>{mode === 'review' ? 'No mistakes to review yet – great job! Failed puzzles and "Practice this mistake" positions appear here.' : 'No puzzles match this filter.'}</Empty></Card>;
   return (
     <>
-      <PuzzleView key={puzzle.id} puzzle={puzzle} onDone={onDone} rated={rated} footer={result && (
-        <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 animate-sheet">
-          <span className="text-2xl" aria-hidden>{result.ok ? '🎯' : '🧐'}</span>
-          <div className="flex-1 text-sm">{result.ok ? 'Correct!' : 'Missed.'} {rated && <>Rating {result.before} → <b className={result.after >= result.before ? 'text-best' : 'text-blunder'}>{result.after}</b> ({result.after >= result.before ? '+' : ''}{result.after - result.before})</>}</div>
-          <Button variant="primary" className="!py-2.5 !px-5" onClick={load} autoFocus>Next puzzle →</Button>
-        </div>
-      )} />
+      <PuzzleView key={puzzle.id} puzzle={puzzle} onDone={onDone} rated={rated} result={result} onNext={load} extra={
+        <label className="flex items-center justify-between mt-3 text-sm text-white/80">
+          <span>Auto-next when solved</span>
+          <input type="checkbox" className="w-5 h-5 accent-[#5fae3a]" checked={autoNext} onChange={(e) => setAutoNext(e.target.checked)} />
+        </label>
+      } />
       <Confetti fire={confetti} />
     </>
   );

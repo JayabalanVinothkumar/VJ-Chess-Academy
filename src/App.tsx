@@ -79,7 +79,7 @@ export default function App() {
         </main>
       </div>
       {/* Mobile bottom tab bar */}
-      <nav className={`${reviewing ? 'hidden' : ''} md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 flex justify-around pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]`} aria-label="Main">
+      <nav className={`${reviewing ? 'hidden' : ''} mobile-tabs md:hidden fixed bottom-0 left-0 right-0 z-50 glass glass-strong !rounded-none !border-x-0 !border-b-0 flex justify-around pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]`} aria-label="Main">
         {NAV.map((n) => (
           <a key={n.page} href={`#/${n.page}`} aria-current={route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${route.page === n.page || (n.page === 'coach' && route.page === 'stats') ? 'text-white bg-white/15' : 'text-white/60'}`}>
             <Icon>{n.icon}</Icon>{n.label}

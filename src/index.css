@@ -67,6 +67,10 @@ body {
 .scroll-thin::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 6px; }
 
 .board-fit { width: 100%; }
+/* Screens with their own docked control bar (puzzles) hide the tab bar on phones. */
+@media (max-width: 767px) { body.docked-ui .mobile-tabs { display: none; } }
+.pop-in { animation: pop-in .45s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop-in { from { transform: scale(.4) translateY(6px); opacity: 0; } }
 @media (max-width: 767px) {
   /* never taller than the space between the top bar and the tab bar */
   .board-fit { width: min(100%, calc(100dvh - 300px)) !important; margin-inline: auto; }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { Piece, type PieceType } from './Pieces';
-import { ClsIcon } from './ClsIcon';
+import { ClsIcon, type IconKind } from './ClsIcon';
 import type { Cls } from '../lib/games';
 import { BOARD_THEMES, useSettings, prefersReducedMotion } from '../lib/settings';
 
@@ -20,9 +20,9 @@ export interface BoardProps {
   shake?: number;
   className?: string;
   /** Move-quality badge drawn on the corner of a square (Game Review). */
-  badge?: { square: string; cls: Cls } | null;
+  badge?: { square: string; cls: IconKind } | null;
   /** Extra badges, e.g. a ★ on the best move's target square. */
-  badges?: { square: string; cls: Cls }[];
+  badges?: { square: string; cls: IconKind }[];
 }
 
 const FILES = 'abcdefgh';
@@ -197,7 +197,7 @@ export function Board({ fen, orientation = 'w', movable = 'both', onMove, lastMo
         {[...(badge ? [badge] : []), ...badges].map((bd) => {
           const { x, y } = sqToXY(bd.square);
           return (
-            <div key={bd.square + bd.cls} className="absolute z-[25] pointer-events-none badge-pop" style={{ left: `calc(${(x + 1) * 12.5}% - 5.6%)`, top: `calc(${y * 12.5}% - 1.8%)`, width: '7.4%', height: '7.4%' }}>
+            <div key={bd.square + bd.cls} className="absolute z-[25] pointer-events-none badge-pop" style={{ left: `min(calc(${(x + 1) * 12.5}% - 5.6%), 92.4%)`, top: `max(calc(${y * 12.5}% - 1.8%), 0.2%)`, width: '7.4%', height: '7.4%' }}>
               <ClsIcon cls={bd.cls} size={64} className="w-full h-full drop-shadow-[0_2px_3px_rgba(0,0,0,.5)]" />
             </div>
           );
