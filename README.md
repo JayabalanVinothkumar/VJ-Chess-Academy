@@ -49,6 +49,11 @@ The default piece set is **"cburnett"** by Colin M.L. Burnett, as used on Liches
 
 `src/lib/sound.ts` synthesises every sound with the Web Audio API. There are no audio files. It covers move, capture, castle, check, game end and win, promotion, illegal and wrong moves, correct, streak and low-time sounds. Each play is randomised by ±4% pitch. There are three sound packs (Wood, Soft and Retro) and a volume slider, and on mobile you get haptics (10 ms for a move, 25 ms for a capture). Audio unlocks on the first click, and settings persist in localStorage.
 
+## Licences of bundled components
+
+- **Stockfish** (the chess engine used for analysis and puzzle checks) is licensed under the **GNU GPL v3.0**. The unmodified WebAssembly build from the npm package [`stockfish`](https://www.npmjs.com/package/stockfish) is copied into `public/engine/` at build time together with its `COPYING.txt`, `AUTHORS.txt` and a `NOTICE.txt`. Source: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js) and [official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish). The engine runs in its own Web Worker and the app only exchanges text commands with it.
+- **cburnett piece set**: CC BY-SA 3.0 (see Pieces above).
+
 ## Storage & offline
 
 Progress, puzzle rating, the SM-2 schedule, the repertoire, cached games and analyses all live in `localStorage` under the `rg:` prefix. A small service worker caches the app shell, engine and puzzle chunks, so after the first visit everything except fetching Chess.com games works offline.
